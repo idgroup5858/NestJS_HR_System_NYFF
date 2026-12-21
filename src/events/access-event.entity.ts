@@ -60,6 +60,13 @@ export class AccessEvent {
   @Column({ type: 'varchar', length: 16 })
   status: AttendanceStatus;
 
+  /**
+   * Hisobga olinmaydi: terminal tugma rejimida, lekin tugma bosilmagan (`isIgnoredEvent`). Tarixda (Hodisalar
+   * ro'yxatida) ko'rinadi, lekin davomat, oylik va Telegramga ta'sir qilmaydi. Hodisa kelgan paytda belgilanadi.
+   */
+  @Column({ type: 'boolean', default: false })
+  ignored: boolean;
+
   @Column({ type: 'varchar', length: 64, nullable: true })
   label: string | null;
 

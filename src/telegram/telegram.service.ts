@@ -6,15 +6,12 @@ import { In, LessThan, LessThanOrEqual, Repository } from 'typeorm';
 import { appError, notFound } from '../common/errors';
 import { SETTING, SettingsService } from '../settings/settings.service';
 import { Staff } from '../staff/staff.entity';
+import { parseEventMode, type EventMode } from './event-mode';
 import { callTelegram, escapeHtml, sendPhoto, sendText, TelegramApiError, type TelegramUpdate, type TelegramUser } from './telegram.api';
 import { TelegramOutbox, TelegramSubscriber } from './telegram.entities';
 import { text, type BotLanguage } from './telegram.texts';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Kelib-ketish xabarlari: `all` — har bir hodisa, `first` — xodim uchun kuniga faqat birinchisi (ishga kelish). */
-export const EVENT_MODES = ['all', 'first'] as const;
-export type EventMode = (typeof EVENT_MODES)[number];
 
 /**
  * Bot holati, obuna havolalari (long polling — tashqi manzil kerak emas) va chiquvchi xabarlar navbati.
@@ -40,7 +37,7 @@ export class TelegramService implements OnApplicationBootstrap, OnModuleDestroy 
     const values = await this.settings.getMany([SETTING.telegramToken, SETTING.telegramLanguage, SETTING.telegramEventMode]);
     this.token = values[SETTING.telegramToken];
     this.language = values[SETTING.telegramLanguage] === 'ru' ? 'ru' : 'uz';
-    this.mode = values[SETTING.telegramEventMode] === 'first' ? 'first' : 'all';
+    this.mode = parseEventMode(values[SETTING.telegramEventMode]);
     if (this.token) this.startPolling();
   }
 

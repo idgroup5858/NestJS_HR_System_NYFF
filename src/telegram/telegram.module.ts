@@ -4,9 +4,10 @@ import { IsIn, IsOptional, IsString, Matches } from 'class-validator';
 import { AccessEvent } from '../events/access-event.entity';
 import { Payment } from '../payments/payment.entity';
 import { Staff } from '../staff/staff.entity';
+import { EVENT_MODES, type EventMode } from './event-mode';
 import { TelegramOutbox, TelegramSubscriber } from './telegram.entities';
 import { TelegramNotifier } from './telegram.notifier';
-import { EVENT_MODES, TelegramService, type EventMode } from './telegram.service';
+import { TelegramService } from './telegram.service';
 import type { BotLanguage } from './telegram.texts';
 
 class TokenDto {
