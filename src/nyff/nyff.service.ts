@@ -71,6 +71,7 @@ export class NyffService implements OnApplicationBootstrap {
   /** yuborish paytida yangi hodisa keldi — tugagach yana bir aylanish */
   private again = false;
   private lastError: string | null = null;
+  private loaded = false;
 
   constructor(
     private readonly settings: SettingsService,
@@ -81,6 +82,7 @@ export class NyffService implements OnApplicationBootstrap {
     const values = await this.settings.getMany([SETTING.nyffUrl, SETTING.nyffKey]);
     this.url = values[SETTING.nyffUrl];
     this.key = values[SETTING.nyffKey];
+    this.loaded = true;
     if (!this.configured) return;
     const failed = await this.outbox.findOne({ where: { lastError: Not(IsNull()) }, order: { id: 'DESC' } });
     this.lastError = failed?.lastError ?? null;
@@ -90,6 +92,15 @@ export class NyffService implements OnApplicationBootstrap {
 
   get configured(): boolean {
     return Boolean(this.url && this.key);
+  }
+
+  /**
+   * Markaz manzili va kaliti (umumiy HR boti ham shu bilan so'raydi); sozlanmagan — `null`, sozlamalar bazadan hali
+   * o'qilmagan (dastur endi ishga tushyapti) — `undefined`.
+   */
+  get connection(): { url: string; key: string } | null | undefined {
+    if (!this.loaded) return undefined;
+    return this.url && this.key ? { url: this.url, key: this.key } : null;
   }
 
   // ───────────────────────── sozlamalar sahifasi ─────────────────────────
@@ -114,27 +125,7 @@ export class NyffService implements OnApplicationBootstrap {
    * filial kaliti kiritilsa navbat tozalanadi — eski filial hodisalari yangisiga ketmasin.
    */
   async configure(input: { url: string; key: string; force?: boolean }): Promise<NyffView> {
-    const url = normalizeUrl(input.url);
-    if (!url) {
-      throw appError(HttpStatus.BAD_REQUEST, 'NYFF_INVALID_URL', "Server manzili noto'g'ri — masalan: https://newyork24.uz");
-    }
-    const key = input.key.trim();
-    if (!NYFF_KEY_PATTERN.test(key)) {
-      throw appError(
-        HttpStatus.BAD_REQUEST,
-        'NYFF_INVALID_KEY',
-        "HR kaliti noto'g'ri — NYFF admin panel → Filiallar → «HR kaliti» dan nusxalang",
-      );
-    }
-
-    let branchName: string | null = null;
-    try {
-      branchName = (await nyffClient.ping(url, key)).branch?.name ?? null;
-    } catch (error) {
-      if (error instanceof NyffError && classifyStatus(error.status) === 'unauthorized') throw keyRejected();
-      if (!input.force) throw unreachable(url);
-    }
-
+    const { url, key, branchName } = await this.probe(input);
     if (keyBranch(this.key) !== keyBranch(key)) await this.outbox.clear();
     await this.settings.set(SETTING.nyffUrl, url);
     await this.settings.set(SETTING.nyffKey, key);
@@ -147,6 +138,40 @@ export class NyffService implements OnApplicationBootstrap {
     this.logger.log(`Sozlandi: ${url}, ${keyBranch(key)}${branchName ? ` (${branchName})` : ' — markaz javob bermadi'}`);
     await this.retryNow();
     return this.view();
+  }
+
+  /**
+   * Saqlashdan oldin: bu kalit qaysi filialniki. `changed` — birinchi ulanish yoki boshqa filial: ekran filial nomini
+   * tasdiqlatadi (boshqa filial kaliti kiritilsa xodimlar va oylik o'sha filialga yozilib qoladi).
+   */
+  async check(input: { url: string; key: string }): Promise<{ branchName: string | null; changed: boolean }> {
+    const { key, branchName } = await this.probe(input);
+    return { branchName, changed: keyBranch(this.key) !== keyBranch(key) };
+  }
+
+  /** Shakl → markazga `ping`. Javob bo'lmasa — xato ([force] bo'lsa `branchName: null`). */
+  private async probe(input: { url: string; key: string; force?: boolean }) {
+    const url = normalizeUrl(input.url);
+    if (!url) {
+      throw appError(HttpStatus.BAD_REQUEST, 'NYFF_INVALID_URL', "Server manzili noto'g'ri — masalan: https://fast.newyork24.uz");
+    }
+    const key = input.key.trim();
+    if (!NYFF_KEY_PATTERN.test(key)) {
+      throw appError(
+        HttpStatus.BAD_REQUEST,
+        'NYFF_INVALID_KEY',
+        "HR kaliti noto'g'ri — NYFF admin panel → Filiallar → «HR kaliti» dan nusxalang",
+      );
+    }
+
+    try {
+      const answer = await nyffClient.ping(url, key);
+      return { url: answer.url, key, branchName: answer.branch?.name ?? null };
+    } catch (error) {
+      if (error instanceof NyffError && classifyStatus(error.status) === 'unauthorized') throw keyRejected();
+      if (!input.force) throw unreachable(url);
+    }
+    return { url, key, branchName: null };
   }
 
   /** Saqlangan manzil va kalit bilan markazni tekshirish ("Sinov"); filial nomi yangilanadi. */
@@ -187,8 +212,13 @@ export class NyffService implements OnApplicationBootstrap {
    */
   private async ping(url: string, key: string): Promise<string | null> {
     try {
-      const { branch } = await nyffClient.ping(url, key);
+      const { branch, url: actual } = await nyffClient.ping(url, key);
       if (this.url !== url || this.key !== key) return null;
+      if (actual !== url) {
+        this.logger.log(`Server manzili: ${actual}`);
+        await this.settings.set(SETTING.nyffUrl, actual);
+        this.url = actual;
+      }
       if (branch?.name) await this.settings.set(SETTING.nyffBranchName, branch.name);
       await this.markSeen();
       await this.retryNow();

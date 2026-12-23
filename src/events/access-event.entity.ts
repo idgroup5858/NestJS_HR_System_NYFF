@@ -13,6 +13,7 @@ import { Staff } from '../staff/staff.entity';
 @Index(['deviceId', 'employeeNo', 'occurredAt'], { unique: true })
 @Index(['staffId', 'occurredAt'])
 @Index(['date'])
+@Index('IDX_access_events_unsent', ['occurredAt'], { where: '"nyffSent" = false' })
 export class AccessEvent {
   @PrimaryGeneratedColumn()
   id: number;
@@ -72,6 +73,10 @@ export class AccessEvent {
   /** Terminaldagi surat manzili. Suratning o'zi saqlanmaydi — faqat Telegram xabari bilan yuboriladi. */
   @Column({ type: 'varchar', length: 500, nullable: true })
   pictureUrl: string | null;
+
+  /** NYFF markaziga (HR davomat) yuborilganmi — holati qayta aniqlansa yana yuboriladi. */
+  @Column({ default: false })
+  nyffSent: boolean;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

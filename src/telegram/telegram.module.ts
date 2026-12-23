@@ -2,8 +2,10 @@ import { Body, Controller, Delete, Get, HttpCode, Module, Param, ParseIntPipe, P
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IsIn, IsOptional, IsString, Matches } from 'class-validator';
 import { AccessEvent } from '../events/access-event.entity';
+import { NyffModule } from '../nyff/nyff.module';
 import { Payment } from '../payments/payment.entity';
 import { Staff } from '../staff/staff.entity';
+import { CentralBotService } from './central-bot.service';
 import { TelegramOutbox, TelegramSubscriber } from './telegram.entities';
 import { TelegramNotifier } from './telegram.notifier';
 import { EVENT_MODES, TelegramService, type EventMode } from './telegram.service';
@@ -69,9 +71,9 @@ class TelegramController {
 }
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TelegramSubscriber, TelegramOutbox, Staff, Payment, AccessEvent])],
+  imports: [TypeOrmModule.forFeature([TelegramSubscriber, TelegramOutbox, Staff, Payment, AccessEvent]), NyffModule],
   controllers: [TelegramController],
-  providers: [TelegramService, TelegramNotifier],
+  providers: [TelegramService, TelegramNotifier, CentralBotService],
   exports: [TelegramService, TelegramNotifier],
 })
 export class TelegramModule {}

@@ -1,5 +1,9 @@
 # NYFF HR — reja va ishlar ro'yxati
 
+> **HR davomat admin panelda, umumiy bot (2026-12-22):** 13-bosqich tayyor — unit testlar 63 ta, uchidan-uchiga markaz + 3
+> filial + soxta Telegram bilan tekshirilgan (uzilish, javob yo'qolishi, zaxiradan tiklanish holatlari ham). Real bot va terminal bilan — hali yo'q. Commit qilinmagan. O'rnatish tartibi:
+> avval NYFF serveri, keyin har filialda yangi "NYFF HR" (manzil va kalit saqlanib qoladi), oxirida admin panelda bot tokeni.
+>
 > **NYFF versiyasi (2026-11-04):** `C:\BACKEND APPS\NestJS_HR_System` dan nusxa (git tarixisiz, remote yo'q) — asli
 > boshqa mijozlar uchun o'zgarmasdan qoladi. Farqi: 12-bosqich (NYFF markaziga Kirish / Chiqish hodisalarini
 > yuborish), baza `hr_nyff`, UI — `ReactJS_HR_System_NYFF`, desktop — `ElectronJS_HR_System_NYFF` ("NYFF HR").
@@ -32,7 +36,9 @@ Terminal bilan ishlaydigan kod (ISAPI) ham backendning **ichida** bo'ladi. Alohi
 | Kompaniya | Bitta o'rnatma = bitta kompaniya. Multi-tenant (`userId`) yo'q |
 | Eski ma'lumotlar | Kerak emas. Yangi bo'sh baza |
 | Ishlash muhiti | Faqat lokal tarmoq (LAN). ISUP/bulut yo'q |
-| NYFF bilan bog'lanish (2026-11-04) | "Faqat LAN" dan yagona istisno — **ixtiyoriy** va faqat **tashqariga**: HR har NYFF filialida (kassir kompyuterida) o'rnatiladi, terminal hodisalarini o'zi qabul qiladi; Sozlamalar → "NYFF" da markaz manzili (`https://newyork24.uz`) va filialning **HR kaliti** (NYFF admin panel → Filiallar → «HR kaliti») kiritilsa, terminalda **Kirish / Chiqish** tugmasi bosib o'tilgan hodisalar NYFF markaziga yuboriladi (NYFF kassir smenasini shunga qarab ochadi / yopadi — qoidalar NYFF `PLAN.md` da). Har hodisadan faqat `employeeNo`, `occurredAt`, `status`, `device` — **rasm, ism, oylik, davomat hisobi yuborilmaydi**; tugmasiz, tushlik, qo'shimcha ish va 24 soatdan eski hodisalar — yo'q. Navbat bazada (`nyff_outbox`): internet yo'q bo'lsa yoki dastur qayta ishga tushsa ham yo'qolmaydi; xatoda 10 s → 5 daqiqagacha kutib qayta; markaz qabul qilsa o'chadi. "Tirikman" — ishga tushganda va har 5 daqiqada `GET /api/hr/ping` (hodisa bo'lmasa ham; markaz admin panelida "HR: 3 daqiqa oldin"), natijasi HR holatida (`lastSeenAt`, `lastError`). Markaz HR'ga hech narsa yubormaydi va unga ulanmaydi (HR lokal tarmoqda). Sozlanmagan bo'lsa HR avvalgidek ishlaydi. Shartnoma — `API.md` "NYFF markazi" |
+| NYFF bilan bog'lanish (2026-11-04) | "Faqat LAN" dan yagona istisno — **ixtiyoriy** va faqat **tashqariga**: HR har NYFF filialida (kassir kompyuterida) o'rnatiladi, terminal hodisalarini o'zi qabul qiladi; Sozlamalar → "NYFF" da markaz manzili (`https://fast.newyork24.uz`) va filialning **HR kaliti** (NYFF admin panel → Filiallar → «HR kaliti») kiritilsa, terminalda **Kirish / Chiqish** tugmasi bosib o'tilgan hodisalar NYFF markaziga yuboriladi (NYFF kassir smenasini shunga qarab ochadi / yopadi — qoidalar NYFF `PLAN.md` da). Har hodisadan faqat `employeeNo`, `occurredAt`, `status`, `device` — **rasm, ism, oylik, davomat hisobi yuborilmaydi**; tugmasiz, tushlik, qo'shimcha ish va 24 soatdan eski hodisalar — yo'q. Navbat bazada (`nyff_outbox`): internet yo'q bo'lsa yoki dastur qayta ishga tushsa ham yo'qolmaydi; xatoda 10 s → 5 daqiqagacha kutib qayta; markaz qabul qilsa o'chadi. "Tirikman" — ishga tushganda va har 5 daqiqada `GET /api/hr/ping` (hodisa bo'lmasa ham; markaz admin panelida "HR: 3 daqiqa oldin"), natijasi HR holatida (`lastSeenAt`, `lastError`). Markaz HR'ga hech narsa yubormaydi va unga ulanmaydi (HR lokal tarmoqda). Sozlanmagan bo'lsa HR avvalgidek ishlaydi. Shartnoma — `API.md` "NYFF markazi". **2026-12-22 dan o'zgardi** — keyingi ikki qator |
+| HR davomat admin panelda (2026-12-22) | Foydalanuvchi: "admin qismida HR davomat degan bo'lim ochasan … oylik belgilash hamma narsa shu yerda bo'ladi … ma'lumotlarni filiallardan olasan, rasmlari saqlanmasa ham mayli, faqat ism familiya". NYFF ulangan bo'lsa ism-familiya va hamma o'tishlar markazga boradi (rasm — yo'q); oylik, reja, jarima, ruxsat, to'lov faqat admin panelda, bu yerdagi ekranlari yashiriladi. Xodim qo'shish, yuz rasmi, terminal — shu yerda. Mavjud ma'lumot bir marta o'zi ko'chadi, bu yerdagi jadvallar o'chirilmaydi. Oylik summasi markazdan qaytmaydi (kassa kompyuterida ko'rinmasin). NYFF ulanmagan bo'lsa — avvalgidek mustaqil |
+| Umumiy HR boti (2026-12-22) | "Hamma filial uchun bitta bot": token, til, rejim, rahbarlar — admin panelda; botni markaz tinglaydi, xabar va suratni filial o'zi yuboradi (🏢 filial nomi bilan). Umumiy bot ulanmaguncha filialning eski boti ishlayveradi. Obuna va navbat bot bo'yicha ajratilgan (`botId`) — bot almashsa hamma yangisida bir marta Start bosadi |
 | Login | Bitta admin. Birinchi ishga tushishda yaratiladi, ro'yxatdan o'tish sahifasi yo'q |
 | Til | O'zbek + rus, standart — o'zbekcha |
 | Terminal | Hikvision **DS-K1T343 FWX** va eski modellari. Faqat yuz (karta/barmoq izi yo'q) |
@@ -209,14 +215,14 @@ Manba: `FaceID_HR_System/HikConnect/Hikvision/Servis/Servis.js` va `Help.js` (is
 - `settings` — kalit/qiymat (Telegram tokeni, rahbar tokeni, polling offset, kompaniya nomi).
 - `plans` — 5.1.
 - `penalties` — `payType`, `thresholdMinutes`, `amount`, `kind` (`fixed`/`percent`).
-- `staff` — `employeeNo` (unikal), ism, familiya, otasining ismi, tug'ilgan sana, jins, telefon, manzil, `salary`, `overtimeRate`, `overtimeType` (`hourly`/`bonus`), `planId` (ixtiyoriy), `penaltyEnabled` (rejasiz — har doim false), `telegramNotify`, `telegramToken`, `hasPhoto`, `photoVersion`, `status` (`active`/`dismissed`), `dismissedAt`.
+- `staff` — `employeeNo` (unikal), ism, familiya, otasining ismi, tug'ilgan sana, jins, telefon, manzil, `salary`, `overtimeRate`, `overtimeType` (`hourly`/`bonus`), `planId` (ixtiyoriy), `penaltyEnabled` (rejasiz — har doim false), `telegramNotify`, `telegramToken`, `uid` (markaz uchun doimiy belgi), `hasPhoto`, `photoVersion`, `status` (`active`/`dismissed`), `dismissedAt`.
 - `staff_photos` — `staffId` (PK, xodim o'chsa birga o'chadi), `data` (JPEG bytea, 480×640 ≤ 200 KB).
 - `devices` — 6-bo'lim maydonlari + `name`, `serialNo`, `model`, `mac`, `checkEnabled`, `breakEnabled`, `overtimeEnabled`, `online`, `lastSeenAt`, `lastSyncAt`, `lastError`. Parol API javobida qaytarilmaydi.
-- `access_events` — `deviceId`, `serialNo`, `occurredAt` (timestamptz), `date`, `time`, `employeeNo`, `staffId`, `attendanceStatus` (null bo'lishi mumkin), `label`, `source` (`push`/`sync`), `pictureUrl` (terminaldagi manzil; surat saqlanmaydi); unikal `(deviceId, employeeNo, occurredAt)`.
+- `access_events` — `deviceId`, `serialNo`, `occurredAt` (timestamptz), `date`, `time`, `employeeNo`, `staffId`, `attendanceStatus` (null bo'lishi mumkin), `label`, `source` (`push`/`sync`), `pictureUrl` (terminaldagi manzil; surat saqlanmaydi), `nyffSent` (markazga borgan); unikal `(deviceId, employeeNo, occurredAt)`.
 - `leaves` — `staffId`, `type` (`days`/`hours`), `dateFrom`, `dateTo`, `date`, `timeFrom`, `timeTo`, `comment`.
 - `payments` — `staffId`, `type`, `amount`, `method`, `comment`, `date`, `time`, `salarySnapshot`.
-- `telegram_subscribers` — `chatId`, `kind` (`manager`/`staff`), `staffId`, Telegram ismi.
-- `telegram_outbox` — `chatId`, `text`, `photo` (bytea, faqat `pending` paytida), `status`, `attempts`, `nextAttemptAt`.
+- `telegram_subscribers` — `botId`, `chatId`, `kind` (`manager`/`staff`), `staffId`, Telegram ismi.
+- `telegram_outbox` — `botId`, `chatId`, `text`, `photo` (bytea, faqat `pending` paytida), `status`, `attempts`, `nextAttemptAt`.
 
 DB'da qiymatlar inglizcha kodlar bilan saqlanadi, UI tarjima qiladi.
 
@@ -269,6 +275,13 @@ Rasm `<img>` orqali ochilishi uchun JWT `?token=` query parametri bilan ham qabu
   navbatga qo'yish, "tirikman" ping (ishga tushganda va har 5 daqiqada), `/api/nyff` (holat, saqlash, sinov, uzish),
   5 ta xato kodi; UI — Sozlamalar → "NYFF" kartasi;
   desktop — "NYFF HR" (`uz.idgroup.hr.nyff`, baza `hr_nyff`). Uchidan-uchiga: soxta NYFF markazi + vaqtinchalik baza.
+- [x] **13. HR davomat admin panelda va umumiy bot (2026-12-22)** — `src/central` (`CentralService` — almashinuv va bir
+  martalik ko'chirish, `central.terms.ts` — markaz shartlari, `LocalPayGuard`, `/api/central`), `src/telegram/central-bot*`
+  (umumiy bot), migratsiya `HrCentral` (`staff.uid`, `access_events.nyffSent`, obuna va navbatda `botId`), xato kodlari
+  `HR_CENTRAL`, `TELEGRAM_CENTRAL`; UI — oylik ekranlari yashiriladi, admin panelga yo'naltiruvchi eslatma. Markaz tomoni —
+  `NestJS_NYFF` 39-bosqich.
+  **Server manzili (2026-12-23):** standart manzil — `https://fast.newyork24.uz` (`newyork24.uz` ishlamaydi: DNS boshqa
+  kompyuterga qaragan). Filialda saqlanib qolgan eski manzil yangilanishda bir marta almashadi — migratsiya `NyffDomain`.
 
 **Keyinroq (ixtiyoriy):** xodimlar ro'yxatida qurilma sinxron belgisi (`pendingDevices`), "rejasiz" filtri, terminal Digest'ni rad etsa `sessionLogin` zaxirasi.
 

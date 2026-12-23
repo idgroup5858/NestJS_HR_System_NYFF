@@ -63,7 +63,7 @@ Har daqiqada terminal holati tekshiriladi. Kompyuter yoki terminal o'chib yonsa 
 
 ## NYFF markazi (ixtiyoriy)
 
-Sozlamalar → **NYFF**: server manzili (`https://newyork24.uz`) va filialning **HR kaliti** (NYFF admin panel →
+Sozlamalar → **NYFF**: server manzili (`https://fast.newyork24.uz`) va filialning **HR kaliti** (NYFF admin panel →
 Filiallar → filial → «HR kaliti» → Nusxalash) → «Saqlash». Kalit markazda tekshiriladi, javobda filial nomi chiqadi
 (markaz javob bermasa — «Baribir saqlash», internet bo'lganda o'zi ulanadi). Shundan keyin terminalda **Kirish** yoki
 **Chiqish** tugmasi bosib o'tilgan har hodisa markazga ketadi (internet yo'q bo'lsa — navbatda kutadi). Hodisa
@@ -72,6 +72,12 @@ kartochkasida "HR: 3 daqiqa oldin" ko'rinadi. Kartada: filial, aloqa holati, mar
 navbatdagi hodisalar soni, oxirgi yuborilgan vaqt, oxirgi xato, «Sinov», «Uzish». Kirish / Chiqish tugmalari
 terminalda yoqilgan bo'lishi kerak («Qurilmalar» → Kirish/Chiqish — standart yoqiq). Batafsil — [API.md](API.md)
 «NYFF markazi».
+
+NYFF ulanganda **oylik va davomat sozlamalari admin panelga o'tadi** («HR davomat»): mavjud oylik, reja, jarima, ruxsat
+va to'lovlar bir marta o'zi ko'chadi, bu dasturda ular ko'rinmay qoladi; xodim qo'shish, yuz rasmi va terminallar — shu
+yerda. Markazga ism-familiya va o'tish vaqtlari boradi, rasm bormaydi. Admin panelda umumiy HR boti ulansa (AI →
+Telegram → «HR boti»), filial xabarlari o'sha botga ketadi, bu yerdagi bot sozlamalari yopiladi. Batafsil — [API.md](API.md)
+«HR davomat admin panelda».
 
 ## Tuzilma
 
@@ -86,3 +92,4 @@ terminalda yoqilgan bo'lishi kerak («Qurilmalar» → Kirish/Chiqish — standa
 | `plans`, `penalties`, `leaves`, `payments` | Ish rejasi, jarima, ruxsat, moliya |
 | `telegram` | Bot, obuna havolalari, xabar navbati (`telegram_outbox`) |
 | `nyff` | NYFF markaziga Kirish / Chiqish hodisalari navbati (`nyff_outbox`), `/api/nyff` |
+| `central` | HR davomat admin panelda: xodim va o'tishlarni markazga yuborish, reja va ruxsatlarni olish, bir martalik ko'chirish, `/api/central` |

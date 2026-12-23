@@ -4,7 +4,7 @@ import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 import { NyffOutbox } from './nyff-outbox.entity';
 import { NyffService } from './nyff.service';
 
-class NyffConfigDto {
+class NyffKeyDto {
   @IsString()
   @MaxLength(200)
   url: string;
@@ -12,7 +12,9 @@ class NyffConfigDto {
   @IsString()
   @MaxLength(200)
   key: string;
+}
 
+class NyffConfigDto extends NyffKeyDto {
   /** markaz javob bermasa ham saqlash (internet yo'q paytda o'rnatilayotgan bo'lsa) */
   @IsOptional()
   @IsBoolean()
@@ -32,6 +34,13 @@ class NyffController {
   @Put()
   configure(@Body() dto: NyffConfigDto) {
     return this.nyff.configure(dto);
+  }
+
+  /** Saqlashdan oldin: kalit qaysi filialniki. */
+  @Post('check')
+  @HttpCode(200)
+  check(@Body() dto: NyffKeyDto) {
+    return this.nyff.check(dto);
   }
 
   @Post('test')

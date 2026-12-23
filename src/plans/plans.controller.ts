@@ -1,7 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { LocalPayGuard } from '../central/central.module';
 import { CreatePlanDto, UpdatePlanDto } from './plan.dto';
 import { PlansService } from './plans.service';
 
+@UseGuards(LocalPayGuard)
 @Controller('plans')
 export class PlansController {
   constructor(private readonly plans: PlansService) {}

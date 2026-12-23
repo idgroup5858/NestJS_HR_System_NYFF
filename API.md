@@ -2,7 +2,7 @@
 
 Backend (`NestJS_HR_System_NYFF`) va UI (`ReactJS_HR_System_NYFF`) shu fayl bo'yicha quriladi. O'zgarish kiritilsa — avval shu fayl yangilanadi.
 Bu — HR tizimining NYFF (New York Fast Food) versiyasi: asli (`NestJS_HR_System`) bilan bir xil, ustiga
-[NYFF markazi](#nyff-markazi--nyff) bo'limi.
+[NYFF markazi](#nyff-markazi--nyff) va [HR davomat admin panelda](#hr-davomat-admin-panelda--central) bo'limlari.
 
 ## Umumiy
 
@@ -34,6 +34,9 @@ Bu — HR tizimining NYFF (New York Fast Food) versiyasi: asli (`NestJS_HR_Syste
 | `NYFF_KEY_REJECTED` | 400 | Markaz kalitni qabul qilmadi (noto'g'ri yoki yangilangan) |
 | `NYFF_UNREACHABLE` | 502 | Markazga ulanib bo'lmadi |
 | `NYFF_NOT_CONFIGURED` | 400 | NYFF ulanmagan |
+| `HR_CENTRAL` | 409 | Oylik, ish rejasi, jarima, ruxsat, to'lov — NYFF admin panelida (`/central`) |
+| `HR_MOVING` | 409 | Oylik ma'lumotlari admin panelga ko'chyapti — xodim hozircha o'chirilmaydi |
+| `TELEGRAM_CENTRAL` | 409 | Bot NYFF admin panelida sozlanadi (umumiy HR boti) |
 
 ## Enum'lar
 
@@ -137,7 +140,7 @@ DeviceSyncResult { deviceId: number; deviceName: string; ok: boolean; error: str
 | GET | `/staff/:id/telegram-link` | — | `{ url: string \| null }` (bot ulanmagan bo'lsa `null`) |
 | POST | `/staff/:id/telegram-link/regenerate` | — | `{ url }` |
 
-`StaffInput`: `employeeNo` (≥ 1, majburiy), `firstName`, `lastName` (majburiy), `middleName?`, `birthDate?`, `gender?`, `phone?`, `address?`, `salary` (≥ 0), `overtimeRate?` (≥ 0, standart 0), `overtimeType?` (standart `hourly`), `planId?` (null — rejasiz), `penaltyEnabled?`, `telegramNotify?` (standart true).
+`StaffInput`: `employeeNo` (≥ 1, majburiy), `firstName`, `lastName` (majburiy), `middleName?`, `birthDate?`, `gender?`, `phone?`, `address?`, `salary` (≥ 0), `overtimeRate?` (≥ 0, standart 0), `overtimeType?` (standart `hourly`), `planId?` (null — rejasiz), `penaltyEnabled?`, `telegramNotify?` (standart true). HR davomat admin panelda bo'lsa (`/central` → `hr: true`) `salary` ham ixtiyoriy va oylik maydonlari yozilmaydi (boshqa qiymat — `HR_CENTRAL`).
 
 **Qurilmalar bilan sinxronlash avtomatik.** Xodim yaratilganda, o'zgarganda, rasmi yuklanganda, bo'shatilganda yoki tiklanganda backend o'zgarishni hamma qurilmaga yuboradi. Qurilma o'chiq bo'lsa holat `pending` bo'lib qoladi va qurilma qayta onlayn bo'lganda (yoki har 5 daqiqada) qayta urinadi. `POST /staff/:id/sync` — qo'lda qayta yuborish.
 
@@ -221,7 +224,7 @@ StaffAttendance {
   staff: Staff; plan: Plan | null;
   days: AttendanceDay[];
   totals: { workSeconds; normalSeconds; overtimeSeconds; penaltySeconds; planSeconds; overtimeCount; workDays; presentDays; absentDays: number };
-  salary: SalaryCalc;
+  salary: SalaryCalc | null;         // null — oylik NYFF admin panelida (/central)
 }
 ```
 
@@ -282,9 +285,16 @@ TelegramState {
   eventMode: 'all' | 'first';   // kelib-ketish xabarlari: hammasi / xodim uchun kuniga faqat birinchi hodisa
   subscribers: { id: number; chatId: string; kind: SubscriberKind; staffId: number | null; staffName: string | null; telegramName: string | null; createdAt: string }[];
   pendingMessages: number;
+  central: { branchName: string; managers: number } | null;   // umumiy HR boti ulangan
 }
 ```
 `GET /telegram` → `TelegramState` · `PUT /telegram/token` `{ token }` → `TelegramState` (`TELEGRAM_TOKEN_INVALID`) · `DELETE /telegram/token` → `TelegramState` · `PATCH /telegram/settings` `{ language?, eventMode? }` → `TelegramState` · `POST /telegram/manager-link/regenerate` → `TelegramState` · `DELETE /telegram/subscribers/:id` → `204` · `POST /telegram/test` → `{ sent: number }`.
+
+**Umumiy HR boti** (`central` bor): token, til, rejim va rahbarlar NYFF admin panelidan (AI → Telegram → "HR boti") keladi —
+`managerLink: null`, `subscribers` da faqat xodimlar; token, sozlama va rahbar havolasi so'rovlari — `TELEGRAM_CENTRAL`.
+Xodimning shaxsiy havolasi `S-<filial>-<kod>` ko'rinishida. Xabarni filialning o'zi yuboradi, rahbarlarnikida 🏢 filial
+nomi bilan. Umumiy bot o'chirilsa yoki NYFF uzilsa — filial o'z eski boti va obunachilariga qaytadi (o'sha
+botning o'zi umumiy qilib qo'yilgan bo'lsa, NYFF uzilganda u bilan faqat yuboradi — tinglash markazda qoladi).
 
 ## Sozlamalar — `/settings`
 
@@ -293,12 +303,12 @@ TelegramState {
 ## NYFF markazi — `/nyff`
 
 Ixtiyoriy. Sozlansa, terminalda **Kirish / Chiqish** tugmasi bosib o'tilgan hodisalar NYFF markaziga
-(`https://newyork24.uz`) yuboriladi — NYFF kassir smenasini shunga qarab ochadi / yopadi. Sozlanmagan bo'lsa hech
+(`https://fast.newyork24.uz`) yuboriladi — NYFF kassir smenasini shunga qarab ochadi / yopadi. Sozlanmagan bo'lsa hech
 narsa yuborilmaydi.
 
 ```ts
 NyffState {
-  url: string | null;          // https://newyork24.uz (oxirida / siz)
+  url: string | null;          // https://fast.newyork24.uz (oxirida / siz)
   keyHint: string | null;      // 'br_3f2a9c1b.…a1b2' — kalitning o'zi qaytarilmaydi
   configured: boolean;
   branchName: string | null;   // kalit tekshirilganda markaz aytgan filial (markaz javob bermay saqlangan bo'lsa — null)
@@ -312,11 +322,14 @@ NyffState {
 `ping`: kalit qabul qilinmasa — `NYFF_KEY_REJECTED`; markaz javob bermasa — `NYFF_UNREACHABLE`, `force: true` bilan
 baribir saqlanadi (`NYFF_INVALID_URL`, `NYFF_INVALID_KEY`); boshqa filial kaliti kiritilsa navbat tozalanadi ·
 `POST /nyff/test` → `NyffState` (filial nomi yangilanadi; `NYFF_NOT_CONFIGURED`, `NYFF_KEY_REJECTED`,
-`NYFF_UNREACHABLE`) · `DELETE /nyff` → `NyffState` (sozlamalar va navbat o'chadi).
+`NYFF_UNREACHABLE`) · `DELETE /nyff` → `NyffState` (sozlamalar va navbat o'chadi) · `POST /nyff/check` `{ url, key }` →
+`{ branchName, changed }` — hech narsa saqlamaydi (xatolari `PUT` dagidek); `changed: true` — birinchi ulanish yoki boshqa
+filial kaliti: ekran filial nomini tasdiqlatadi (xodimlar va oylik o'sha filialga yoziladi).
 
 **Nima yuboriladi.** Yangi hodisa (push ham, terminal jurnalidan sinxron ham) — faqat terminalda Kirish (`checkIn`) yoki
 Chiqish (`checkOut`) bosilgan va oxirgi 24 soat ichidagisi; tugmasiz, tushlik va qo'shimcha ish hodisalari — yo'q.
-Har biridan faqat 4 maydon: `{ employeeNo, occurredAt, status, device }` (rasm, ism, oylik va boshqalar yuborilmaydi).
+Har biridan faqat 4 maydon: `{ employeeNo, occurredAt, status, device }`. Bu — kassir smenasi uchun; hamma xodimning ismi
+va o'tishlari davomat uchun alohida boradi (pastdagi bo'lim).
 
 **Navbat** (`nyff_outbox`, bazada): hodisa kelishi bilan darhol, aks holda har 10 s da muddati kelganlari, eskisi
 birinchi, 200 tadan. Markaz qabul qilsa — o'chadi. Tarmoq / 5xx — 10 s, 30 s, 1 daq, 2 daq, keyin har 5 daqiqada;
@@ -334,6 +347,48 @@ muvaffaqiyatli yuborilganda ham `lastSeenAt` yangilanadi. `PUT /nyff` `force` bi
 Filiallar → «HR kaliti»; shakli `br_<filial>.<maxfiy qism>`). `GET /api/hr/ping` → `{ branch: { id, name } }`;
 `POST /api/hr/events` `{ events: { employeeNo, occurredAt, status, device }[] }` (1..200) → `{ saved, ignored }`; kalit
 noto'g'ri — `401`. Markaz `(filial, xodim, occurredAt)` bo'yicha takrorni tashlaydi — qayta yuborish xavfsiz.
+
+## HR davomat admin panelda — `/central`
+
+NYFF ulansa (2026-12-22) oylik, ish rejasi, jarima, ruxsat va to'lovlar NYFF admin panelining "HR davomat" bo'limida
+yuritiladi; bu yerda xodim, yuz rasmi, terminal va o'tishlar qoladi. Alohida yoqish shart emas.
+
+`GET /central` →
+
+```ts
+{
+  hr: boolean;                 // true — oylik va davomat sozlamalari admin panelda (UI ularni ko'rsatmaydi)
+  syncedAt: string | null;     // markaz bilan oxirgi muvaffaqiyatli almashinuv
+  pending: number;             // markazga hali bormagan o'tishlar
+  branchName: string | null;
+  importError: string | null;  // markaz oylik ma'lumotlarini qabul qilmadi (kodi) — oylik hozircha shu yerda, 30 daqiqada bir uriniladi
+  bot: { username: string; branchName: string; managers: number } | null;   // umumiy HR boti
+}
+```
+
+`hr: true` bo'lganda:
+
+- `/plans`, `/penalties`, `/leaves`, `/payments` — `GET` dan boshqasi `409 HR_CENTRAL`;
+- `/staff` — `salary`, `overtimeRate` 0, `planId: null`, `plan` — markazdagi reja (`id: 0`) yoki `null`; yuborilgan oylik
+  maydonlari yozilmaydi, bu yerdagidan boshqa qiymat bo'lsa — `409 HR_CENTRAL`. Ko'chirish tugamaguncha `DELETE` — `409 HR_MOVING`;
+- `/attendance` — kunlar markazdagi reja va ruxsatlar bilan hisoblanadi, `staff/:id` da `salary: null`.
+
+**Markazga nima boradi** (NYFF `API.md` 16.3, `src/central`): `POST /api/hr/sync` — xodimlar (tabel raqami, F.I.Sh., holati;
+faqat o'zgarganda) va hamma o'tishlar (vaqti, holati, yorlig'i; ≤ 500 tadan, yangisi birinchi) — yangi o'tishda darhol,
+aks holda daqiqada bir. Rasm, telefon, manzil yuborilmaydi. Javobda reja va ruxsatlar keladi, **oylik summasi kelmaydi**.
+Internet uzilsa o'tishlar kutadi (`access_events.nyffSent`), davomat oxirgi olingan reja bilan ko'rsatiladi. Markaz
+bazasi zaxiradan tiklangan yoki filial ma'lumoti tozalangan bo'lsa (`needEvents`) — hamma o'tish qayta yuboriladi.
+
+**Ko'chirish.** Birinchi ulanishda shu yerdagi oylik, reja, jarima, ruxsat va to'lovlar bir marta markazga o'tadi
+(`POST /api/hr/import`; oylik umuman yuritilmagan bo'lsa — ko'chirishsiz), shundan keyin `hr: true`. Ko'chirish boshlanishi
+bilan bu yerdagi oylik yopiladi (`hr.moving`) va javob kelmasa, dastur qayta ishga tushsa ham yopiq turadi — markaz aniq rad
+etmaguncha yoki NYFF uzilmaguncha. Faqat server manzili almashsa — hech narsa ochilmaydi. Bu yerdagi jadvallar o'chirilmaydi: NYFF uzilsa (`DELETE /nyff`) dastur yana
+mustaqil ishlaydi — lekin admin panelda keyin kiritilganlari bu yerda bo'lmaydi,
+bu yerda kiritilganlari ham admin panelga o'tmaydi. Markaz eski versiyada bo'lsa (`404`) hech
+narsa o'zgarmaydi, daqiqada bir qayta so'raladi.
+
+**Umumiy bot** (NYFF `API.md` 15.5): `POST /api/hr/bot/sync` har 5 soniyada — bot sozlamalari, xodimlarning Start / Stop
+so'rovlari va admin kiritgan to'lov / ruxsat xabarlari (xodimga shu yerdan yuboriladi).
 
 ## Terminal uchun (UI ishlatmaydi)
 

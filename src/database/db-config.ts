@@ -32,6 +32,8 @@ export function dataSourceOptions(db: DbConnection): DataSourceOptions {
     database: db.database,
     entities: ENTITIES,
     migrations: [join(__dirname, 'migrations', '*.{js,ts}')],
+    // `gen_random_uuid()` Postgres'ning o'zida bor (13+) — kengaytma o'rnatilmaydi (huquq talab qiladi).
+    installExtensions: false,
     // Sxema faqat migratsiyalar orqali o'zgaradi — o'rnatilgan tizimni yangilashda ma'lumot yo'qolmaydi.
     synchronize: false,
   };

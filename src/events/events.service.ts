@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, Brackets, Repository } from 'typeorm';
 import { resolveStatuses } from '../attendance/calculator';
+import { CentralService } from '../central/central.service';
 import { isAttendanceStatus, type EventSource } from '../common/enums';
 import { pageWindow, type Page } from '../common/pagination';
 import { compressSnapshot } from '../common/photo';
@@ -48,12 +49,13 @@ export class EventsService {
     private readonly isapi: IsapiService,
     private readonly notifier: TelegramNotifier,
     private readonly nyff: NyffService,
+    private readonly central: CentralService,
   ) {}
 
   /**
    * Xom hodisani saqlaydi. Dublikat (push + sinxron bir hodisani ikki marta olib kelsa) — null.
    * Rasm olish va Telegram xabari `afterIngest` da. Yangi Kirish / Chiqish hodisasi NYFF markaziga ham navbatga
-   * qo'yiladi (NYFF sozlangan bo'lsa; `NyffService.enqueue` xato tashlamaydi).
+   * qo'yiladi (NYFF sozlangan bo'lsa; `NyffService.enqueue` xato tashlamaydi), har qanday o'tish esa HR davomatga.
    */
   async ingest(device: Device, incoming: IncomingEvent, source: EventSource): Promise<AccessEvent | null> {
     const occurredAt = parseDeviceTime(incoming.time) ?? new Date();
@@ -91,6 +93,7 @@ export class EventsService {
 
     await this.nyff.enqueue({ employeeNo: incoming.employeeNo, occurredAt, rawStatus, device: device.name });
     if (staff && !rawStatus) await this.recomputeStatuses(staff.id, occurredAt);
+    if (staff) this.central.poke();
     return this.events.findOneOrFail({ where: { id }, relations: { staff: true } });
   }
 
@@ -144,7 +147,7 @@ export class EventsService {
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       if (!row.rawStatus && row.status !== resolved[i] && row.occurredAt.getTime() >= safeFrom) {
-        await this.events.update(row.id, { status: resolved[i] });
+        await this.events.update(row.id, { status: resolved[i], nyffSent: false });
       }
     }
   }

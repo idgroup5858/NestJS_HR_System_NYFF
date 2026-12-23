@@ -12,12 +12,14 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { PartialType } from '@nestjs/mapped-types';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { Brackets, Repository } from 'typeorm';
+import { CentralModule, LocalPayGuard } from '../central/central.module';
 import { LEAVE_TYPES, type LeaveType } from '../common/enums';
 import { notFound } from '../common/errors';
 import { PageQueryDto, pageWindow } from '../common/pagination';
@@ -179,6 +181,7 @@ export class LeavesService {
   }
 }
 
+@UseGuards(LocalPayGuard)
 @Controller('leaves')
 class LeavesController {
   constructor(private readonly leaves: LeavesService) {}
@@ -206,7 +209,7 @@ class LeavesController {
 }
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Leave, Staff]), TelegramModule],
+  imports: [TypeOrmModule.forFeature([Leave, Staff]), TelegramModule, CentralModule],
   controllers: [LeavesController],
   providers: [LeavesService],
 })

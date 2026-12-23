@@ -57,9 +57,11 @@ export class CreateStaffDto {
   @MaxLength(255)
   address?: string | null;
 
+  /** oylik ma'lumotlari NYFF markazida bo'lsa — kerak emas (yuborilsa ham e'tiborga olinmaydi) */
+  @IsOptional()
   @IsInt()
   @Min(0)
-  salary: number;
+  salary?: number;
 
   @IsOptional()
   @IsInt()

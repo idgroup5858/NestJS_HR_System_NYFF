@@ -14,6 +14,9 @@ export type ErrorCode =
   | 'DEVICE_ERROR'
   | 'TELEGRAM_TOKEN_INVALID'
   | 'TELEGRAM_NOT_CONFIGURED'
+  | 'TELEGRAM_CENTRAL'
+  | 'HR_CENTRAL'
+  | 'HR_MOVING'
   | 'STAFF_DISMISSED'
   | 'NOT_FOUND'
   // NYFF markazi bilan bog'lanish (`/api/nyff`)

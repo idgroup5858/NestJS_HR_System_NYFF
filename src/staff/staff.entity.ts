@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Generated,
   Index,
   JoinColumn,
   ManyToOne,
@@ -16,6 +17,12 @@ import { Plan } from '../plans/plan.entity';
 export class Staff {
   @PrimaryGeneratedColumn()
   id: number;
+
+  /** Doimiy belgi — NYFF markazi xodimni shu bilan taniydi (tabel raqami va ism o'zgarishi mumkin). */
+  @Index({ unique: true })
+  @Column({ type: 'uuid' })
+  @Generated('uuid')
+  uid: string;
 
   /** Tabel raqami — terminaldagi `employeeNo` bilan bir xil. */
   @Index({ unique: true })

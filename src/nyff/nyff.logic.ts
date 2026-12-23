@@ -1,7 +1,7 @@
 /**
  * NYFF markaziga hodisa yuborish qoidalari — sof funksiyalar (testlar `nyff.logic.spec.ts` da).
  *
- * NYFF markazi (`https://newyork24.uz`) kassir smenasini faqat terminaldan o'tganidan keyin ochadi / yopadi: "Kirish" —
+ * NYFF markazi (`https://fast.newyork24.uz`) kassir smenasini faqat terminaldan o'tganidan keyin ochadi / yopadi: "Kirish" —
  * 10 daqiqa ichida smena ochish, "Chiqish" — topshirish, oxirgi "Kirish" 16 soatgacha "kassir shu filialda". Shuning
  * uchun faqat terminalda bosilgan Kirish / Chiqish tugmasi bilan kelgan va yaqindagi hodisalar yuboriladi.
  */

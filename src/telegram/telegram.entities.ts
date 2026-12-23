@@ -25,6 +25,13 @@ export class TelegramSubscriber {
   @Column({ type: 'varchar', length: 255, nullable: true })
   telegramName: string | null;
 
+  /**
+   * Qaysi botda obuna bo'lgan (token boshidagi raqam). Boshqa bot bu chatga birinchi bo'lib yoza olmaydi — bot almashsa
+   * (o'z boti → umumiy bot) eski obuna hisobga olinmaydi, odam yangi botda qayta Start bosadi. `null` — noma'lum (eski yozuv).
+   */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  botId: string | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }
@@ -60,6 +67,10 @@ export class TelegramOutbox {
 
   @Column({ type: 'varchar', length: 500, nullable: true })
   lastError: string | null;
+
+  /** Qaysi bot bilan yuboriladi — bot almashsa navbatdagilar o'z boti bilan ketadi. `null` — hozirgi bot. */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  botId: string | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

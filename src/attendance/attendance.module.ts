@@ -2,6 +2,7 @@ import { Controller, Get, Module, Param, ParseIntPipe, Query } from '@nestjs/com
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { CentralModule } from '../central/central.module';
 import { DATE_PATTERN, MONTH_PATTERN, currentMonth } from '../common/time';
 import { EventsModule } from '../events/events.module';
 import { Leave } from '../leaves/leave.entity';
@@ -80,7 +81,7 @@ class AttendanceController {
 }
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Staff, Leave, Penalty]), EventsModule],
+  imports: [TypeOrmModule.forFeature([Staff, Leave, Penalty]), EventsModule, CentralModule],
   controllers: [AttendanceController],
   providers: [AttendanceService],
   exports: [AttendanceService],

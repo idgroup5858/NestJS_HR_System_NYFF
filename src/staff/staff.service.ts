@@ -2,13 +2,15 @@ import { BadRequestException, HttpStatus, Injectable, Logger } from '@nestjs/com
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'node:crypto';
 import { Brackets, Not, Repository } from 'typeorm';
+import { CentralService } from '../central/central.service';
+import { planBrief, type StaffTerms } from '../central/central.terms';
 import { appError, notFound } from '../common/errors';
 import { pageWindow, type Page } from '../common/pagination';
 import { normalizeFacePhoto } from '../common/photo';
 import { DeviceSyncService } from '../devices/device-sync.service';
 import { Plan } from '../plans/plan.entity';
-import { SETTING, SettingsService } from '../settings/settings.service';
 import { TelegramSubscriber } from '../telegram/telegram.entities';
+import { TelegramService } from '../telegram/telegram.service';
 import { StaffPhoto } from './staff-photo.entity';
 import { CreateStaffDto, StaffQueryDto, UpdateStaffDto } from './staff.dto';
 import { Staff } from './staff.entity';
@@ -17,7 +19,29 @@ export function newTelegramToken(): string {
   return randomBytes(12).toString('base64url');
 }
 
-export function toStaffDto(staff: Staff, subscribed = false) {
+/** Oylikka tegishli maydonlar: [terms] bo'lsa ular NYFF admin panelida — bu yerda summa ko'rsatilmaydi. */
+function payFields(staff: Staff, terms: StaffTerms | null) {
+  if (terms) {
+    return {
+      salary: 0,
+      overtimeRate: 0,
+      overtimeType: 'hourly' as const,
+      planId: null,
+      plan: terms.plan && planBrief(terms.plan),
+      penaltyEnabled: terms.penaltyEnabled,
+    };
+  }
+  return {
+    salary: staff.salary,
+    overtimeRate: staff.overtimeRate,
+    overtimeType: staff.overtimeType,
+    planId: staff.planId,
+    plan: staff.plan ? { ...planBrief(staff.plan), id: staff.plan.id } : null,
+    penaltyEnabled: staff.penaltyEnabled,
+  };
+}
+
+export function toStaffDto(staff: Staff, subscribed: boolean, terms: StaffTerms | null) {
   return {
     id: staff.id,
     employeeNo: staff.employeeNo,
@@ -29,14 +53,7 @@ export function toStaffDto(staff: Staff, subscribed = false) {
     gender: staff.gender,
     phone: staff.phone,
     address: staff.address,
-    salary: staff.salary,
-    overtimeRate: staff.overtimeRate,
-    overtimeType: staff.overtimeType,
-    planId: staff.planId,
-    plan: staff.plan
-      ? { id: staff.plan.id, name: staff.plan.name, shift: staff.plan.shift, payType: staff.plan.payType }
-      : null,
-    penaltyEnabled: staff.penaltyEnabled,
+    ...payFields(staff, terms),
     telegramNotify: staff.telegramNotify,
     telegramSubscribed: subscribed,
     hasPhoto: staff.hasPhoto,
@@ -60,7 +77,8 @@ export class StaffService {
     @InjectRepository(Plan) private readonly plans: Repository<Plan>,
     @InjectRepository(TelegramSubscriber) private readonly subscribers: Repository<TelegramSubscriber>,
     private readonly sync: DeviceSyncService,
-    private readonly settings: SettingsService,
+    private readonly telegram: TelegramService,
+    private readonly central: CentralService,
   ) {}
 
   async findAll(query: StaffQueryDto): Promise<Page<StaffDto>> {
@@ -85,8 +103,8 @@ export class StaffService {
       );
     }
     const [rows, total] = await qb.getManyAndCount();
-    const subscribed = await this.subscribedSet(rows.map((row) => row.id));
-    return { items: rows.map((row) => toStaffDto(row, subscribed.has(row.id))), total, page, limit };
+    const subscribed = await this.telegram.subscribedStaff(rows.map((row) => row.id));
+    return { items: rows.map((row) => toStaffDto(row, subscribed.has(row.id), this.central.termsOf(row.uid))), total, page, limit };
   }
 
   async findEntity(id: number): Promise<Staff> {
@@ -97,8 +115,8 @@ export class StaffService {
 
   async detail(id: number) {
     const staff = await this.findEntity(id);
-    const subscribed = await this.subscribedSet([id]);
-    return { ...toStaffDto(staff, subscribed.has(id)), deviceSync: await this.sync.statusFor(id) };
+    const subscribed = await this.telegram.subscribedStaff([id]);
+    return { ...toStaffDto(staff, subscribed.has(id), this.central.termsOf(staff.uid)), deviceSync: await this.sync.statusFor(id) };
   }
 
   async nextEmployeeNo() {
@@ -109,7 +127,9 @@ export class StaffService {
     return { employeeNo: Number(row?.max ?? 0) + 1 };
   }
 
-  async create(dto: CreateStaffDto) {
+  async create(input: CreateStaffDto) {
+    const dto = this.localPay(input, null);
+    if (dto.salary === undefined && !this.central.closed) throw new BadRequestException(['Oylik kiritilmagan']);
     await this.ensureEmployeeNoFree(dto.employeeNo);
     await this.ensurePlan(dto.planId);
     const staff = this.staff.create({
@@ -127,8 +147,9 @@ export class StaffService {
     return this.detail(saved.id);
   }
 
-  async update(id: number, dto: UpdateStaffDto) {
+  async update(id: number, input: UpdateStaffDto) {
     const staff = await this.findEntity(id);
+    const dto = this.localPay(input, staff);
     const previousEmployeeNo = staff.employeeNo;
     if (dto.employeeNo !== undefined && dto.employeeNo !== staff.employeeNo) await this.ensureEmployeeNoFree(dto.employeeNo, id);
     if (dto.planId !== undefined) await this.ensurePlan(dto.planId);
@@ -156,6 +177,7 @@ export class StaffService {
   }
 
   async remove(id: number) {
+    this.central.assertMoved();
     const staff = await this.findEntity(id);
     await this.sync.queueDelete(staff.employeeNo);
     // Rasm ham birga o'chadi (staff_photos → ON DELETE CASCADE)
@@ -219,7 +241,7 @@ export class StaffService {
 
   async telegramLink(id: number) {
     const staff = await this.findEntity(id);
-    return { url: await this.linkFor(staff) };
+    return { url: await this.telegram.staffLink(staff.telegramToken) };
   }
 
   async regenerateTelegramLink(id: number) {
@@ -228,12 +250,7 @@ export class StaffService {
     await this.staff.save(staff);
     // Eski havola orqali obuna bo'lganlar ham bekor qilinadi
     await this.subscribers.delete({ staffId: id, kind: 'staff' });
-    return { url: await this.linkFor(staff) };
-  }
-
-  private async linkFor(staff: Staff): Promise<string | null> {
-    const username = await this.settings.get(SETTING.telegramUsername);
-    return username ? `https://t.me/${username}?start=S-${staff.telegramToken}` : null;
+    return { url: await this.telegram.staffLink(staff.telegramToken) };
   }
 
   /**
@@ -254,15 +271,18 @@ export class StaffService {
     }
   }
 
-  private async subscribedSet(ids: number[]): Promise<Set<number>> {
-    if (ids.length === 0) return new Set();
-    const rows = await this.subscribers
-      .createQueryBuilder('t')
-      .select('DISTINCT t.staffId', 'staffId')
-      .where("t.kind = 'staff'")
-      .andWhere('t.staffId IN (:...ids)', { ids })
-      .getRawMany<{ staffId: number }>();
-    return new Set(rows.map((row) => Number(row.staffId)));
+  /**
+   * Oylik NYFF admin panelida bo'lsa — oylik maydonlari olib tashlanadi (bu yerdagi nusxasi o'zgarmaydi). Eski ochiq
+   * oynada o'zgartirib yuborilgan bo'lsa — xato: "saqlandi" deb jimgina yo'qolmasin. 0 va rejasiz — ekranda shunday
+   * ko'ringan (o'zgartirish emas).
+   */
+  private localPay<T extends UpdateStaffDto>(dto: T, current: Staff | null): T {
+    if (!this.central.closed) return dto;
+    const changed = (['salary', 'overtimeRate', 'planId'] as const).some((field) => dto[field] && dto[field] !== current?.[field]);
+    if (changed || (dto.planId && dto.penaltyEnabled !== undefined && dto.penaltyEnabled !== current?.penaltyEnabled)) {
+      this.central.assertLocal();
+    }
+    return withoutPay(dto);
   }
 
   private async ensureEmployeeNoFree(employeeNo: number, exceptId?: number) {
@@ -273,4 +293,14 @@ export class StaffService {
   private async ensurePlan(planId: number | null | undefined) {
     if (planId && !(await this.plans.existsBy({ id: planId }))) throw notFound('Ish rejasi topilmadi');
   }
+}
+
+function withoutPay<T extends UpdateStaffDto>(dto: T): T {
+  const rest = { ...dto };
+  delete rest.salary;
+  delete rest.overtimeRate;
+  delete rest.overtimeType;
+  delete rest.planId;
+  delete rest.penaltyEnabled;
+  return rest;
 }

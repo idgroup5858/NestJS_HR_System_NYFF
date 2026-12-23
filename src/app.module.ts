@@ -7,6 +7,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { AttendanceModule } from './attendance/attendance.module';
 import { AuthModule } from './auth/auth.module';
 import { Public } from './auth/public.decorator';
+import { CentralModule } from './central/central.module';
 import { DatabaseModule } from './database/database.module';
 import { DevicesModule } from './devices/devices.module';
 import { EventsModule } from './events/events.module';
@@ -58,6 +59,8 @@ function uiModule(): DynamicModule[] {
     PaymentsModule,
     // NYFF markazi bilan bog'lanish (ixtiyoriy — Sozlamalar → "NYFF")
     NyffModule,
+    // Davomat va oylik NYFF admin panelida (NYFF ulangan bo'lsa)
+    CentralModule,
     ...uiModule(),
   ],
   controllers: [HealthController],

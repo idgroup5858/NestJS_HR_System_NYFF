@@ -1,16 +1,17 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
+import { CentralService } from '../central/central.service';
+import { planView, type StaffTerms } from '../central/central.terms';
 import { notFound } from '../common/errors';
 import { pageWindow } from '../common/pagination';
 import { addDays, dateRange, localDate, monthBounds, today } from '../common/time';
 import { EventsService } from '../events/events.service';
 import { Leave } from '../leaves/leave.entity';
 import { Penalty } from '../penalties/penalty.entity';
-import { Plan } from '../plans/plan.entity';
 import { Staff } from '../staff/staff.entity';
 import { toStaffDto } from '../staff/staff.service';
-import { calculate, CalcEvent, CalcLeave, CalcPenalty, CalcResult } from './calculator';
+import { calculate, CalcEvent, CalcLeave, CalcPenalty, CalcPlan, CalcResult } from './calculator';
 
 const MAX_RANGE_DAYS = 400;
 
@@ -38,16 +39,19 @@ export class AttendanceService {
     @InjectRepository(Leave) private readonly leaves: Repository<Leave>,
     @InjectRepository(Penalty) private readonly penalties: Repository<Penalty>,
     private readonly events: EventsService,
+    private readonly central: CentralService,
   ) {}
 
-  /** Bir xodim: kunlar, jami vaqtlar, oylik. */
+  /** Bir xodim: kunlar, jami vaqtlar, oylik (oylik NYFF admin panelida hisoblansa — `null`). */
   async staffAttendance(id: number, from: string, to: string, includeLeave: boolean) {
     this.checkRange(from, to);
     const staff = await this.staff.findOne({ where: { id }, relations: { plan: true } });
     if (!staff) throw notFound('Xodim topilmadi');
     const context = await this.context([staff], from, to);
     const result = this.compute(staff, context, from, to, includeLeave);
-    return { staff: toStaffDto(staff), plan: staff.plan, ...result };
+    const terms = this.central.termsOf(staff.uid);
+    if (terms) return { staff: toStaffDto(staff, false, terms), plan: terms.plan && planView(terms.plan), ...result, salary: null };
+    return { staff: toStaffDto(staff, false, null), plan: staff.plan, ...result };
   }
 
   /** Moliya uchun oylik hisobi (ruxsat kunlarisiz). */
@@ -67,7 +71,7 @@ export class AttendanceService {
         staffId: staff.id,
         employeeNo: staff.employeeNo,
         fullName: staff.fullName,
-        planName: staff.plan?.name ?? null,
+        planName: this.planOf(staff)?.name ?? null,
         status: day.status,
         firstIn: day.firstIn,
         lastOut: day.lastOut,
@@ -131,7 +135,7 @@ export class AttendanceService {
         staffId: staff.id,
         employeeNo: staff.employeeNo,
         fullName: staff.fullName,
-        planName: staff.plan?.name ?? null,
+        planName: this.planOf(staff)?.name ?? null,
         days: Object.fromEntries(days.map((day) => [day.date, day.status])),
         presentDays: totals.presentDays,
         absentDays: totals.absentDays,
@@ -142,18 +146,24 @@ export class AttendanceService {
     return { month, days: dateRange(from, to), items, total, page: window.page, limit: window.limit };
   }
 
+  private planOf(staff: Staff): (CalcPlan & { name: string }) | null {
+    const terms = this.central.termsOf(staff.uid);
+    return terms ? terms.plan : (staff.plan ?? null);
+  }
+
+  /** Reja, jarima va ruxsatlar: NYFF markazidan (bo'lsa) yoki shu yerdagi jadvallardan. */
   private compute(staff: Staff, context: Context, from: string, to: string, includeLeave: boolean): CalcResult {
-    const plan: Plan | null = staff.plan ?? null;
+    const terms: StaffTerms | null = this.central.termsOf(staff.uid);
     return calculate({
       staff: {
         salary: staff.salary,
         overtimeRate: staff.overtimeRate,
         overtimeType: staff.overtimeType,
-        penaltyEnabled: staff.penaltyEnabled,
+        penaltyEnabled: (terms ?? staff).penaltyEnabled,
       },
-      plan,
+      plan: this.planOf(staff),
       events: context.events.get(staff.id) ?? [],
-      leaves: context.leaves.get(staff.id) ?? [],
+      leaves: (terms ? terms.leaves : context.leaves.get(staff.id)) ?? [],
       penalties: context.penalties,
       dateFrom: from,
       dateTo: to,
@@ -176,10 +186,9 @@ export class AttendanceService {
             .where('l.staffId IN (:...ids)', { ids })
             .andWhere(
               new Brackets((w) => {
-                w.where("l.type = 'days' AND l.dateFrom <= :to AND l.dateTo >= :from", { from, to }).orWhere(
-                  "l.type = 'hours' AND l.date BETWEEN :from AND :to",
-                  { from, to },
-                );
+                w.where("l.type = 'days' AND l.dateFrom <= :to AND l.dateTo >= :from", { from, to })
+                  // tungi smena oldingi kundan ochilgan bo'lishi mumkin
+                  .orWhere("l.type = 'hours' AND l.date BETWEEN :before AND :to", { before: addDays(from, -1), to });
               }),
             )
             .getMany()

@@ -6,7 +6,6 @@ import { AccessEvent } from '../events/access-event.entity';
 import { Payment } from '../payments/payment.entity';
 import type { Staff } from '../staff/staff.entity';
 import { escapeHtml } from './telegram.api';
-import { TelegramSubscriber } from './telegram.entities';
 import { TelegramService } from './telegram.service';
 import { displayDate, leaveDuration, money, paymentMethodLabel, paymentTypeLabel, statusLabel, text } from './telegram.texts';
 
@@ -46,7 +45,6 @@ export interface LeaveNotice {
 export class TelegramNotifier {
   constructor(
     private readonly telegram: TelegramService,
-    @InjectRepository(TelegramSubscriber) private readonly subscribers: Repository<TelegramSubscriber>,
     @InjectRepository(Payment) private readonly payments: Repository<Payment>,
     @InjectRepository(AccessEvent) private readonly events: Repository<AccessEvent>,
   ) {}
@@ -60,12 +58,13 @@ export class TelegramNotifier {
   async event(notice: EventNotice, loadPhoto: () => Promise<Buffer | null>) {
     if (!this.telegram.configured || !notice.staff.telegramNotify) return;
     if (this.telegram.eventMode === 'first' && (await this.hasEarlierEvent(notice))) return;
-    const recipients = await this.recipients(notice.staff.id, true);
+    const recipients = await this.telegram.recipients(notice.staff.id, true);
     if (recipients.length === 0) return;
     const lang = this.telegram.lang;
     const lines = [
       `<b>${statusLabel(lang, notice.status)}</b>`,
       '',
+      ...this.branchLine(),
       `👤 <b>${escapeHtml(notice.staff.fullName)}</b> (№ ${notice.staff.employeeNo})`,
       `📅 ${displayDate(notice.date)}   ⏰ ${notice.time}`,
     ];
@@ -86,6 +85,7 @@ export class TelegramNotifier {
     const lines = [
       text(lang, removed ? 'paymentRemoved' : 'paymentAdded'),
       '',
+      ...this.branchLine(),
       `👤 <b>${escapeHtml(notice.staff.fullName)}</b> (№ ${notice.staff.employeeNo})`,
       `📝 ${text(lang, 'type')}: <b>${paymentTypeLabel(lang, notice.type)}</b>`,
       `💰 ${text(lang, 'amount')}: <b>${money(notice.amount)} ${sum}</b>`,
@@ -97,7 +97,7 @@ export class TelegramNotifier {
       `📊 ${text(lang, 'debts')}: ${money(debts)} ${sum}`,
     ];
     if (notice.comment) lines.push(`💬 ${text(lang, 'comment')}: ${escapeHtml(notice.comment)}`);
-    await this.telegram.enqueue(await this.recipients(notice.staff.id, true), lines.join('\n'));
+    await this.telegram.enqueue(await this.telegram.recipients(notice.staff.id, true), lines.join('\n'));
   }
 
   /** Ruxsat — faqat xodimning o'ziga (eski tizimdagidek). */
@@ -113,12 +113,13 @@ export class TelegramNotifier {
     const lines = [
       text(lang, removed ? 'leaveRemoved' : 'leaveGranted'),
       '',
+      ...this.branchLine(),
       `👤 <b>${escapeHtml(notice.staff.fullName)}</b>`,
       `📅 ${text(lang, 'from')}: ${from}`,
       `🏁 ${text(lang, 'to')}: ${to}`,
       `⏳ ${text(lang, 'duration')}: ${duration}`,
     ];
-    await this.telegram.enqueue(await this.recipients(notice.staff.id, false), lines.join('\n'));
+    await this.telegram.enqueue(await this.telegram.recipients(notice.staff.id, false), lines.join('\n'));
   }
 
   /** Xodimning shu kunida (istalgan qurilmada) bundan oldingi hodisasi bormi. */
@@ -131,12 +132,10 @@ export class TelegramNotifier {
       .getExists();
   }
 
-  private async recipients(staffId: number, includeManagers: boolean): Promise<string[]> {
-    const rows = await this.subscribers.find({
-      where: includeManagers ? [{ kind: 'manager' }, { kind: 'staff', staffId }] : [{ kind: 'staff', staffId }],
-      select: { chatId: true },
-    });
-    return rows.map((row) => row.chatId);
+  /** Umumiy botda hamma filial xabari bir joyga keladi — qaysi filialniki ekani yoziladi. */
+  private branchLine(): string[] {
+    const branch = this.telegram.branchName;
+    return branch ? [`🏢 <b>${escapeHtml(branch)}</b>`] : [];
   }
 
   private async sum(staffId: number, types: PaymentType[], month?: string): Promise<number> {

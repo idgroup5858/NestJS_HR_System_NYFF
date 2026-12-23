@@ -11,6 +11,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { PartialType } from '@nestjs/mapped-types';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
@@ -19,6 +20,7 @@ import { IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Min } from 'clas
 import { Repository } from 'typeorm';
 import { AttendanceModule } from '../attendance/attendance.module';
 import { AttendanceService } from '../attendance/attendance.service';
+import { CentralModule, LocalPayGuard } from '../central/central.module';
 import { PAYMENT_METHODS, PAYMENT_TYPES, type PaymentMethod, type PaymentType } from '../common/enums';
 import { notFound } from '../common/errors';
 import { PageQueryDto, pageWindow } from '../common/pagination';
@@ -225,6 +227,7 @@ export class PaymentsService {
   }
 }
 
+@UseGuards(LocalPayGuard)
 @Controller('payments')
 class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
@@ -267,7 +270,7 @@ class FinanceController {
 }
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Payment, Staff]), AttendanceModule, TelegramModule],
+  imports: [TypeOrmModule.forFeature([Payment, Staff]), AttendanceModule, TelegramModule, CentralModule],
   controllers: [PaymentsController, FinanceController],
   providers: [PaymentsService],
 })

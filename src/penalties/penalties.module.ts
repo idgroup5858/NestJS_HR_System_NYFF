@@ -11,11 +11,13 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  UseGuards,
 } from '@nestjs/common';
 import { PartialType } from '@nestjs/mapped-types';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import { IsIn, IsInt, Max, Min } from 'class-validator';
 import { Repository } from 'typeorm';
+import { CentralModule, LocalPayGuard } from '../central/central.module';
 import { PAY_TYPES, PENALTY_KINDS, type PayType, type PenaltyKind } from '../common/enums';
 import { notFound } from '../common/errors';
 import { Penalty } from './penalty.entity';
@@ -72,6 +74,7 @@ export class PenaltiesService {
   }
 }
 
+@UseGuards(LocalPayGuard)
 @Controller('penalties')
 class PenaltiesController {
   constructor(private readonly penalties: PenaltiesService) {}
@@ -99,7 +102,7 @@ class PenaltiesController {
 }
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Penalty])],
+  imports: [TypeOrmModule.forFeature([Penalty]), CentralModule],
   controllers: [PenaltiesController],
   providers: [PenaltiesService],
   exports: [PenaltiesService],

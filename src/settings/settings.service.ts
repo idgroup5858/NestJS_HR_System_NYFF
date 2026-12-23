@@ -13,6 +13,10 @@ export const SETTING = {
   telegramOffset: 'telegram.offset',
   telegramLanguage: 'telegram.language',
   telegramEventMode: 'telegram.eventMode',
+  // umumiy HR boti (NYFF markazi bergan sozlamalar, JSON — `CentralBot`); bo'lsa — yuqoridagi o'z boti ishlatilmaydi
+  telegramCentral: 'telegram.central',
+  // shu filialning o'z boti umumiy bot bo'lib qolgan (tokeni admin panelga kiritilgan): uni markaz tinglaydi
+  telegramHandedOver: 'telegram.handedOver',
   // NYFF markazi: manzil, filialning HR kaliti, kalit tekshirilganda markaz aytgan filial nomi, oxirgi yuborilgan
   // vaqt, markaz oxirgi marta javob bergan vaqt (ping yoki yuborish)
   nyffUrl: 'nyff.url',
@@ -20,6 +24,13 @@ export const SETTING = {
   nyffBranchName: 'nyff.branchName',
   nyffLastSentAt: 'nyff.lastSentAt',
   nyffLastSeenAt: 'nyff.lastSeenAt',
+  // HR davomat NYFF markazida: olingan reja va ruxsatlar (JSON), o'tishlar qaysi markaz / filialga yuborilgani, markaz
+  // o'tishlarni necha marta yozgani, oylik ma'lumotlari ko'chirilyaptimi, oxirgi almashinuv vaqti
+  hrCentral: 'hr.central',
+  hrSource: 'hr.source',
+  hrSeq: 'hr.seq',
+  hrMoving: 'hr.moving',
+  hrSyncedAt: 'hr.syncedAt',
 } as const;
 
 @Injectable()
