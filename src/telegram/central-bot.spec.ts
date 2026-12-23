@@ -4,7 +4,7 @@ const TOKEN = '555555555:AAFfHrBotTokenForTestsOnly_01234567890';
 const config = {
   bot: { token: TOKEN, username: 'nyff_hr_bot' },
   language: 'ru',
-  eventMode: 'first',
+  eventMode: 'daily',
   branchName: 'Chilonzor',
   managers: ['1', '2'],
 };
@@ -20,7 +20,7 @@ describe('umumiy HR boti', () => {
       token: TOKEN,
       username: 'nyff_hr_bot',
       language: 'ru',
-      eventMode: 'first',
+      eventMode: 'daily',
       branchName: 'Chilonzor',
       branchId: 'br_1',
       managers: ['1', '2'],

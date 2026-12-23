@@ -1,8 +1,24 @@
 # NYFF HR — reja va ishlar ro'yxati
 
+> **Birlashtirildi (2026-12-23):** HR davomat / umumiy bot (13-bosqich) va 21-dekabrdagi tuzatish (`ignored`, xabar
+> rejimlari) — bitta kodda. Hisobga olinmagan hodisa NYFF admin panelga ham yuborilmaydi; umumiy botning rejimlari ham
+> `all` / `check` / `daily` (admin panelda tanlanadi). Migratsiya `UnsentIndex`. Unit testlar 75 ta. Installer — 0.2.2.
+>
 > **HR davomat admin panelda, umumiy bot (2026-12-22):** 13-bosqich tayyor — unit testlar 63 ta, uchidan-uchiga markaz + 3
-> filial + soxta Telegram bilan tekshirilgan (uzilish, javob yo'qolishi, zaxiradan tiklanish holatlari ham). Real bot va terminal bilan — hali yo'q. Commit qilinmagan. O'rnatish tartibi:
+> filial + soxta Telegram bilan tekshirilgan (uzilish, javob yo'qolishi, zaxiradan tiklanish holatlari ham). Real bot va terminal bilan — hali yo'q. O'rnatish tartibi:
 > avval NYFF serveri, keyin har filialda yangi "NYFF HR" (manzil va kalit saqlanib qoladi), oxirida admin panelda bot tokeni.
+>
+> **Tuzatish (2026-12-21, o'rnatilgan exe'da topilgan 2 xato):** (1) Telegram'ning ikkinchi rejimi "kuniga faqat birinchi
+> hodisa" edi — Chiqish hech qachon kelmasdi; endi **"Faqat Kirish va Chiqish"** (`eventMode = 'check'`, eski `first`
+> o'zi shunga o'tadi). (2) Tugma rejimidagi terminal tugma bosilmasa ham yuzni tanib hodisa yuboradi — ular Telegramga
+> to'xtovsiz ketardi va davomatda Kirish–Chiqish juftini buzardi; endi `access_events.ignored` (migratsiya
+> `IgnoredEvents` — bazadagi eskilari ham belgilanadi): ro'yxatda qoladi, davomat / oylik / Telegram'ga ta'sir qilmaydi.
+> Unit testlar 66 ta, `migration:generate --check` toza, uchidan-uchiga (vaqtinchalik baza + soxta Telegram va NYFF
+> markazi, terminal kabi multipart push) 25 ta tekshiruv o'tdi; UI `tsc -b` toza, i18n 575/575. Installer
+> `ElectronJS_HR_System_NYFF/dist/NYFF-HR-Setup-0.1.0.exe` qayta yig'ildi (ikonka endi tayyor `build/icon.ico` —
+> electron-builder'ning wasm ikonka vositasi bu kompyuterda xotira ajrata olmadi; Electron README), `win-unpacked`
+> toza bazada ishga tushib 4 ta migratsiyani qo'lladi. Git: har loyihada bittadan commit bor, bu tuzatish commit
+> qilinmagan.
 >
 > **NYFF versiyasi (2026-11-04):** `C:\BACKEND APPS\NestJS_HR_System` dan nusxa (git tarixisiz, remote yo'q) — asli
 > boshqa mijozlar uchun o'zgarmasdan qoladi. Farqi: 12-bosqich (NYFF markaziga Kirish / Chiqish hodisalarini
@@ -51,7 +67,8 @@ Terminal bilan ishlaydigan kod (ISAPI) ham backendning **ichida** bo'ladi. Alohi
 | Telegram o'chirish | Xodim formasida "Telegram xabari" yoqib-o'chirgich (direktorlar uchun o'chirib qo'yiladi) |
 | Xodim rasmi | Faqat bazada (`staff_photos`, bytea) — papka yo'q. Baza ko'chirilsa/zaxiralansa rasmlar ham birga ketadi. Terminaldan import ism + rasmni bazaga oladi. Eski versiya fayllari (`STORAGE_DIR`) migratsiyada bir marta bazaga ko'chiriladi |
 | Hodisa rasmlari | Hech qayerda saqlanmaydi: terminal surati faqat Telegram navbatidagi xabarga (`telegram_outbox.photo`) qo'yiladi va yuborilgach (yoki bekor bo'lgach, eng ko'pi 7 kun) o'chiriladi. Xabar yuborilmaydigan hodisalarda surat olinmaydi. Hodisalar ro'yxatida xodimning asosiy rasmi ko'rsatiladi |
-| Telegram rejimi | Telegram sahifasida: "Barcha hodisalar" yoki "Faqat ishga kelganidagi birinchi hodisa" (xodim uchun kuniga 1 xabar — o'sha kundagi eng erta hodisa). To'lov/ruxsat xabarlariga ta'sir qilmaydi (`telegram.eventMode`) |
+| Telegram rejimi | Telegram sahifasida: "Barcha hodisalar" (`all` — Kirish, Chiqish, tushlik, qo'shimcha ish) yoki "Faqat Kirish va Chiqish" (`check` — har bir Kirish va Chiqish, tushlik va qo'shimcha ishsiz). yoki "Kuniga bir marta Kirish va Chiqish" (`daily`, 2026-12-21 — xodimning shu kundagi birinchi Kirishi va birinchi Chiqishi, kuniga ko'pi bilan 2 xabar; davomat va NYFF'ga ta'sir qilmaydi). 2026-12-21 gacha ikkinchisi "kuniga faqat birinchi hodisa" (`first`) edi — Chiqish kelmasdi; saqlangan `first` endi `check` deb o'qiladi. To'lov/ruxsat xabarlariga ta'sir qilmaydi (`telegram.eventMode`) |
+| Tugmasiz hodisa tugma rejimida (2026-12-21) | Terminalda tugma guruhi yoqilgan (`checkEnabled` / `breakEnabled` / `overtimeEnabled`), lekin hodisa tugmasiz kelsa (terminal tugma bosilmasa ham yuzni tanib yuboradi — kassa oldida turgan odam qayta-qayta) — `access_events.ignored = true`, hodisa kelgan paytda belgilanadi. Hodisalar ro'yxatida "Hisobga olinmadi" bo'lib qoladi; davomat, oylik, bosh sahifa, Telegram (ikkala rejimda ham) va NYFF'ga ta'sir qilmaydi, boshqa tugmasiz hodisalarning navbatli yo'nalishiga aralashmaydi. Tugmasi yo'q terminalda tugmasiz hodisa — avvalgidek hisobga olinadi. Migratsiyada bazadagi eskilari qurilmaning hozirgi tugma sozlamasi bo'yicha belgilanadi |
 | Offline | Kompyuter o'chiq bo'lsa terminal hodisalarni o'zida saqlaydi. Kompyuter yonganda tizim ularni tortib oladi va **har biri** uchun Telegram xabar yuboradi |
 | Hisob qoidalari | Eski tizimdagidek (5-bo'lim) |
 | Portlar | Backend **3001**, UI dev server **5174**. Tayyor o'rnatmada UI'ni backend beradi — faqat 3001 |
@@ -218,7 +235,7 @@ Manba: `FaceID_HR_System/HikConnect/Hikvision/Servis/Servis.js` va `Help.js` (is
 - `staff` — `employeeNo` (unikal), ism, familiya, otasining ismi, tug'ilgan sana, jins, telefon, manzil, `salary`, `overtimeRate`, `overtimeType` (`hourly`/`bonus`), `planId` (ixtiyoriy), `penaltyEnabled` (rejasiz — har doim false), `telegramNotify`, `telegramToken`, `uid` (markaz uchun doimiy belgi), `hasPhoto`, `photoVersion`, `status` (`active`/`dismissed`), `dismissedAt`.
 - `staff_photos` — `staffId` (PK, xodim o'chsa birga o'chadi), `data` (JPEG bytea, 480×640 ≤ 200 KB).
 - `devices` — 6-bo'lim maydonlari + `name`, `serialNo`, `model`, `mac`, `checkEnabled`, `breakEnabled`, `overtimeEnabled`, `online`, `lastSeenAt`, `lastSyncAt`, `lastError`. Parol API javobida qaytarilmaydi.
-- `access_events` — `deviceId`, `serialNo`, `occurredAt` (timestamptz), `date`, `time`, `employeeNo`, `staffId`, `attendanceStatus` (null bo'lishi mumkin), `label`, `source` (`push`/`sync`), `pictureUrl` (terminaldagi manzil; surat saqlanmaydi), `nyffSent` (markazga borgan); unikal `(deviceId, employeeNo, occurredAt)`.
+- `access_events` — `deviceId`, `serialNo`, `occurredAt` (timestamptz), `date`, `time`, `employeeNo`, `staffId`, `attendanceStatus` (null bo'lishi mumkin), `ignored` (tugma rejimida tugmasiz — hisobga olinmaydi), `label`, `source` (`push`/`sync`), `pictureUrl` (terminaldagi manzil; surat saqlanmaydi), `nyffSent` (markazga borgan); unikal `(deviceId, employeeNo, occurredAt)`.
 - `leaves` — `staffId`, `type` (`days`/`hours`), `dateFrom`, `dateTo`, `date`, `timeFrom`, `timeTo`, `comment`.
 - `payments` — `staffId`, `type`, `amount`, `method`, `comment`, `date`, `time`, `salarySnapshot`.
 - `telegram_subscribers` — `botId`, `chatId`, `kind` (`manager`/`staff`), `staffId`, Telegram ismi.

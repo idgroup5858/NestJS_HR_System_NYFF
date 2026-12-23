@@ -6,9 +6,10 @@ import { NyffModule } from '../nyff/nyff.module';
 import { Payment } from '../payments/payment.entity';
 import { Staff } from '../staff/staff.entity';
 import { CentralBotService } from './central-bot.service';
+import { EVENT_MODES, type EventMode } from './event-mode';
 import { TelegramOutbox, TelegramSubscriber } from './telegram.entities';
 import { TelegramNotifier } from './telegram.notifier';
-import { EVENT_MODES, TelegramService, type EventMode } from './telegram.service';
+import { TelegramService } from './telegram.service';
 import type { BotLanguage } from './telegram.texts';
 
 class TokenDto {

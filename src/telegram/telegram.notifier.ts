@@ -5,6 +5,7 @@ import type { AttendanceStatus, EventSource, LeaveType, PaymentMethod, PaymentTy
 import { AccessEvent } from '../events/access-event.entity';
 import { Payment } from '../payments/payment.entity';
 import type { Staff } from '../staff/staff.entity';
+import { shouldNotifyEvent } from './event-mode';
 import { escapeHtml } from './telegram.api';
 import { TelegramService } from './telegram.service';
 import { displayDate, leaveDuration, money, paymentMethodLabel, paymentTypeLabel, statusLabel, text } from './telegram.texts';
@@ -51,13 +52,17 @@ export class TelegramNotifier {
 
   /**
    * Kelib-ketish: rahbarlar + xodimning o'zi. Xodimda "Telegram xabari" o'chiq bo'lsa yuborilmaydi.
-   * "Faqat ishga kelish" rejimida xodimning shu kundagi birinchi hodisasi yuboriladi (kuniga bitta xabar).
+   * "Faqat Kirish va Chiqish" rejimida tushlik va qo'shimcha ish hodisalari yuborilmaydi; "Kuniga bir marta" rejimida
+   * bundan tashqari xodimning shu kundagi birinchi Kirishi va birinchi Chiqishigina yuboriladi. Tugma rejimidagi
+   * terminalda tugma bosilmagan hodisa bu yerga umuman kelmaydi (`EventsService.afterIngest`).
    * Hodisa rasmi (`loadPhoto`) faqat xabar haqiqatan yuboriladigan bo'lsa olinadi va xabar bilan
    * navbatga qo'yiladi — yetkazilgach u navbatdan ham o'chiriladi.
    */
   async event(notice: EventNotice, loadPhoto: () => Promise<Buffer | null>) {
     if (!this.telegram.configured || !notice.staff.telegramNotify) return;
-    if (this.telegram.eventMode === 'first' && (await this.hasEarlierEvent(notice))) return;
+    const mode = this.telegram.eventMode;
+    if (!shouldNotifyEvent(mode, notice.status)) return;
+    if (mode === 'daily' && (await this.pressedEarlierToday(notice))) return;
     const recipients = await this.telegram.recipients(notice.staff.id, true);
     if (recipients.length === 0) return;
     const lang = this.telegram.lang;
@@ -122,12 +127,17 @@ export class TelegramNotifier {
     await this.telegram.enqueue(await this.telegram.recipients(notice.staff.id, false), lines.join('\n'));
   }
 
-  /** Xodimning shu kunida (istalgan qurilmada) bundan oldingi hodisasi bormi. */
-  private hasEarlierEvent(notice: EventNotice): Promise<boolean> {
+  /**
+   * Xodim shu kuni (istalgan qurilmada) shu tugmani bundan oldin bosganmi — "Kuniga bir marta" rejimi uchun.
+   * Hisobga olinmagan (tugmasiz) hodisalar sanalmaydi.
+   */
+  private pressedEarlierToday(notice: EventNotice): Promise<boolean> {
     return this.events
       .createQueryBuilder('e')
       .where('e.staffId = :staffId', { staffId: notice.staff.id })
       .andWhere('e.date = :date', { date: notice.date })
+      .andWhere('e.status = :status', { status: notice.status })
+      .andWhere('e.ignored = false')
       .andWhere('(e.occurredAt < :at OR (e.occurredAt = :at AND e.id < :id))', { at: notice.occurredAt, id: notice.eventId })
       .getExists();
   }

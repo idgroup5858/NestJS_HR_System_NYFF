@@ -160,7 +160,7 @@ export class CentralService implements OnApplicationBootstrap {
       hr: this.closed,
       syncedAt: connected ? this.syncedAt : null,
       pending: connected
-        ? await this.em.countBy(AccessEvent, { nyffSent: false, staffId: Not(IsNull()) })
+        ? await this.em.countBy(AccessEvent, { nyffSent: false, ignored: false, staffId: Not(IsNull()) })
         : 0,
       branchName: connected ? await this.settings.get(SETTING.nyffBranchName) : null,
       importError: connected ? this.importError : null,
@@ -287,7 +287,10 @@ export class CentralService implements OnApplicationBootstrap {
     );
   }
 
-  /** Yuborilmagan o'tishlar — yangisi birinchi: eski tarix ko'p bo'lsa ham bugungi kun admin panelda darhol ko'rinadi. */
+  /**
+   * Yuborilmagan o'tishlar — yangisi birinchi: eski tarix ko'p bo'lsa ham bugungi kun admin panelda darhol ko'rinadi.
+   * Hisobga olinmagani (`ignored` — tugma bosilmagan) umuman yuborilmaydi: admin paneldagi hisob ham shusiz.
+   */
   private unsent(): Promise<UnsentEvent[]> {
     return this.em
       .createQueryBuilder(AccessEvent, 'e')
@@ -300,6 +303,7 @@ export class CentralService implements OnApplicationBootstrap {
         'e.label AS label',
       ])
       .where('e."nyffSent" = false')
+      .andWhere('e.ignored = false')
       .orderBy('e."occurredAt"', 'DESC')
       .limit(BATCH)
       .getRawMany<UnsentEvent>();

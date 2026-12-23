@@ -4,7 +4,7 @@
  * Hamma filialga bitta bot: tokenni, tilni, rejimni va rahbarlar ro'yxatini markaz beradi (`POST /api/hr/bot/sync`),
  * botni ham faqat markaz tinglaydi. Bu yerda — xodimlar obunasi va xabar yuborish.
  */
-import type { EventMode } from './telegram.service';
+import { parseEventMode, type EventMode } from './event-mode';
 import type { BotLanguage } from './telegram.texts';
 
 /** Markazdan so'rash oralig'i (xodim Start bosgach javob shuncha vaqt ichida keladi). */
@@ -73,7 +73,7 @@ export function centralFrom(config: NonNullable<CentralSync['config']>, branchId
     token: config.bot.token,
     username: config.bot.username,
     language: config.language === 'ru' ? 'ru' : 'uz',
-    eventMode: config.eventMode === 'first' ? 'first' : 'all',
+    eventMode: parseEventMode(config.eventMode),
     branchName: config.branchName,
     branchId,
     managers: config.managers.map(String),

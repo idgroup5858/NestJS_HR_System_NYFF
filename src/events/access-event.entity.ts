@@ -13,7 +13,7 @@ import { Staff } from '../staff/staff.entity';
 @Index(['deviceId', 'employeeNo', 'occurredAt'], { unique: true })
 @Index(['staffId', 'occurredAt'])
 @Index(['date'])
-@Index('IDX_access_events_unsent', ['occurredAt'], { where: '"nyffSent" = false' })
+@Index('IDX_access_events_unsent', ['occurredAt'], { where: '"nyffSent" = false AND "ignored" = false' })
 export class AccessEvent {
   @PrimaryGeneratedColumn()
   id: number;
@@ -60,6 +60,13 @@ export class AccessEvent {
   /** Samarali holat: tugmasiz hodisalar navbat bilan kirish/chiqish deb aniqlanadi. */
   @Column({ type: 'varchar', length: 16 })
   status: AttendanceStatus;
+
+  /**
+   * Hisobga olinmaydi: terminal tugma rejimida, lekin tugma bosilmagan (`isIgnoredEvent`). Tarixda (Hodisalar
+   * ro'yxatida) ko'rinadi, lekin davomat, oylik va Telegramga ta'sir qilmaydi. Hodisa kelgan paytda belgilanadi.
+   */
+  @Column({ type: 'boolean', default: false })
+  ignored: boolean;
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   label: string | null;

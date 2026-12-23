@@ -185,11 +185,16 @@ AccessEvent {
   staffHasPhoto: boolean; staffPhotoVersion: number;   // ro'yxatda xodimning asosiy rasmi ko'rsatiladi
   status: AttendanceStatus;          // samarali yo'nalish (tugmasiz bo'lsa navbat bilan aniqlangan)
   rawStatus: AttendanceStatus | null; // terminal yuborgan qiymat
+  ignored: boolean;                  // hisobga olinmagan: terminal tugma rejimida, lekin tugma bosilmagan
   label: string | null;
   deviceId: number; deviceName: string; source: EventSource;
 }
 ```
 `GET /events?dateFrom&dateTo&staffId&deviceId&search&page&limit` → sahifalangan `AccessEvent` (yangisi birinchi).
+`ignored` — qurilmada kamida bitta tugma guruhi yoqilgan (`checkEnabled`, `breakEnabled` yoki `overtimeEnabled`), lekin
+hodisa tugmasiz kelgan (`rawStatus = null`; terminal tugma bosilmasa ham yuzni tanib hodisa yuboradi). Hodisa kelgan
+paytda belgilanadi. Bunday hodisa ro'yxatda qoladi, lekin davomat, oylik, bosh sahifa, Telegram va NYFF'ga ta'sir
+qilmaydi. Tugmasi yo'q qurilmada tugmasiz hodisa — oddiy holat (navbat bilan kirish/chiqish), `ignored = false`.
 Hodisa surati API orqali berilmaydi: u saqlanmaydi, faqat Telegram xabari bilan yuboriladi va yetkazilgach navbatdan ham o'chiriladi.
 
 ## Davomat — `/attendance`
@@ -282,13 +287,15 @@ Payment {
 TelegramState {
   configured: boolean; botUsername: string | null; managerLink: string | null;
   language: 'uz' | 'ru';
-  eventMode: 'all' | 'first';   // kelib-ketish xabarlari: hammasi / xodim uchun kuniga faqat birinchi hodisa
+  eventMode: 'all' | 'check' | 'daily';   // hammasi / faqat Kirish va Chiqish / kuniga bir marta: xodimning kundagi 1-Kirishi va 1-Chiqishi
   subscribers: { id: number; chatId: string; kind: SubscriberKind; staffId: number | null; staffName: string | null; telegramName: string | null; createdAt: string }[];
   pendingMessages: number;
   central: { branchName: string; managers: number } | null;   // umumiy HR boti ulangan
 }
 ```
 `GET /telegram` → `TelegramState` · `PUT /telegram/token` `{ token }` → `TelegramState` (`TELEGRAM_TOKEN_INVALID`) · `DELETE /telegram/token` → `TelegramState` · `PATCH /telegram/settings` `{ language?, eventMode? }` → `TelegramState` · `POST /telegram/manager-link/regenerate` → `TelegramState` · `DELETE /telegram/subscribers/:id` → `204` · `POST /telegram/test` → `{ sent: number }`.
+Kelib-ketish xabari hisobga olinmagan hodisa (`AccessEvent.ignored`) uchun hech qaysi rejimda yuborilmaydi. Eski
+versiyada saqlangan `eventMode = 'first'` ("kuniga faqat birinchi hodisa") o'qilganda `check` deb olinadi.
 
 **Umumiy HR boti** (`central` bor): token, til, rejim va rahbarlar NYFF admin panelidan (AI → Telegram → "HR boti") keladi —
 `managerLink: null`, `subscribers` da faqat xodimlar; token, sozlama va rahbar havolasi so'rovlari — `TELEGRAM_CENTRAL`.

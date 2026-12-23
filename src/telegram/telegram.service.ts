@@ -7,6 +7,7 @@ import { appError, notFound } from '../common/errors';
 import { SETTING, SettingsService } from '../settings/settings.service';
 import { Staff } from '../staff/staff.entity';
 import { botIdOf, parseCentral, staffLink, type CentralBot, type CentralRequest } from './central-bot';
+import { parseEventMode, type EventMode } from './event-mode';
 import { callTelegram, escapeHtml, sendPhoto, sendText, TelegramApiError, type TelegramUpdate, type TelegramUser } from './telegram.api';
 import { TelegramOutbox, TelegramSubscriber } from './telegram.entities';
 import { text, type BotLanguage } from './telegram.texts';
@@ -15,10 +16,6 @@ import { text, type BotLanguage } from './telegram.texts';
 const BOT_WAIT_MS = 10 * 60_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Kelib-ketish xabarlari: `all` — har bir hodisa, `first` — xodim uchun kuniga faqat birinchisi (ishga kelish). */
-export const EVENT_MODES = ['all', 'first'] as const;
-export type EventMode = (typeof EVENT_MODES)[number];
 
 /**
  * Bot holati, obuna havolalari va chiquvchi xabarlar navbati. Ikki rejim:
@@ -59,7 +56,7 @@ export class TelegramService implements OnApplicationBootstrap, OnModuleDestroy 
     ]);
     this.localToken = values[SETTING.telegramToken];
     this.localLanguage = values[SETTING.telegramLanguage] === 'ru' ? 'ru' : 'uz';
-    this.localMode = values[SETTING.telegramEventMode] === 'first' ? 'first' : 'all';
+    this.localMode = parseEventMode(values[SETTING.telegramEventMode]);
     this.central = parseCentral(values[SETTING.telegramCentral]);
     this.handedOver = values[SETTING.telegramHandedOver] !== null;
     this.loaded = true;

@@ -13,6 +13,7 @@ import { NyffService } from '../nyff/nyff.service';
 import { Staff } from '../staff/staff.entity';
 import { TelegramNotifier } from '../telegram/telegram.notifier';
 import { AccessEvent } from './access-event.entity';
+import { isIgnoredEvent } from './event-rules';
 import type { EventQueryDto } from './events.dto';
 import type { IncomingEvent } from './push-parser';
 
@@ -32,6 +33,7 @@ export function toEventDto(event: AccessEvent) {
     staffPhotoVersion: event.staff?.photoVersion ?? 0,
     status: event.status,
     rawStatus: event.rawStatus,
+    ignored: event.ignored,
     label: event.label,
     deviceId: event.deviceId,
     deviceName: event.device?.name ?? event.deviceName,
@@ -55,7 +57,10 @@ export class EventsService {
   /**
    * Xom hodisani saqlaydi. Dublikat (push + sinxron bir hodisani ikki marta olib kelsa) — null.
    * Rasm olish va Telegram xabari `afterIngest` da. Yangi Kirish / Chiqish hodisasi NYFF markaziga ham navbatga
-   * qo'yiladi (NYFF sozlangan bo'lsa; `NyffService.enqueue` xato tashlamaydi), har qanday o'tish esa HR davomatga.
+   * qo'yiladi (NYFF sozlangan bo'lsa; `NyffService.enqueue` xato tashlamaydi), har qanday hisobga olinadigan o'tish
+   * esa HR davomatga (`CentralService`).
+   * Tugma rejimidagi terminalda tugma bosilmagan hodisa `ignored` bo'lib saqlanadi: davomat, oylik, HR davomat va
+   * Telegramga ta'sir qilmaydi, boshqa tugmasiz hodisalarning navbatli yo'nalishiga ham aralashmaydi.
    */
   async ingest(device: Device, incoming: IncomingEvent, source: EventSource): Promise<AccessEvent | null> {
     const occurredAt = parseDeviceTime(incoming.time) ?? new Date();
@@ -65,6 +70,7 @@ export class EventsService {
     const employeeNo = Number(incoming.employeeNo);
     const staff = Number.isInteger(employeeNo) && employeeNo > 0 ? await this.staff.findOneBy({ employeeNo }) : null;
     const rawStatus = isAttendanceStatus(incoming.attendanceStatus) ? incoming.attendanceStatus : null;
+    const ignored = isIgnoredEvent(device, rawStatus);
 
     const result = await this.events
       .createQueryBuilder()
@@ -80,6 +86,7 @@ export class EventsService {
         staffId: staff?.id ?? null,
         rawStatus,
         status: rawStatus ?? 'checkIn',
+        ignored,
         label: incoming.label?.slice(0, 64) ?? null,
         name: incoming.name?.slice(0, 100) ?? null,
         source,
@@ -92,8 +99,8 @@ export class EventsService {
     if (!id) return null;
 
     await this.nyff.enqueue({ employeeNo: incoming.employeeNo, occurredAt, rawStatus, device: device.name });
-    if (staff && !rawStatus) await this.recomputeStatuses(staff.id, occurredAt);
-    if (staff) this.central.poke();
+    if (staff && !rawStatus && !ignored) await this.recomputeStatuses(staff.id, occurredAt);
+    if (staff && !ignored) this.central.poke();
     return this.events.findOneOrFail({ where: { id }, relations: { staff: true } });
   }
 
@@ -102,8 +109,9 @@ export class EventsService {
    * Rasm diskka ham, hodisaga ham yozilmaydi — faqat xabar bilan navbatga qo'yiladi.
    */
   async afterIngest(device: Device, event: AccessEvent, picture: Buffer | null) {
-    // Hodisa rasmi faqat Telegram uchun kerak: xabar yuborilmaydigan bo'lsa terminaldan olinmaydi ham
-    if (!event.staff || event.staff.status !== 'active') return;
+    // Hodisa rasmi faqat Telegram uchun kerak: xabar yuborilmaydigan bo'lsa terminaldan olinmaydi ham.
+    // Tugma rejimida tugma bosilmagan hodisa — kelib-ketish emas, xabar yuborilmaydi.
+    if (event.ignored || !event.staff || event.staff.status !== 'active') return;
     const loadPhoto = async (): Promise<Buffer | null> => {
       let photo = picture;
       if (!photo && event.pictureUrl) {
@@ -137,7 +145,7 @@ export class EventsService {
   private async recomputeStatuses(staffId: number, around: Date) {
     const windowStart = new Date(around.getTime() - 40 * HOUR);
     const rows = await this.events.find({
-      where: { staffId, occurredAt: Between(windowStart, new Date(around.getTime() + 24 * HOUR)) },
+      where: { staffId, ignored: false, occurredAt: Between(windowStart, new Date(around.getTime() + 24 * HOUR)) },
       order: { occurredAt: 'ASC', id: 'ASC' },
       select: { id: true, occurredAt: true, rawStatus: true, status: true },
     });
@@ -181,13 +189,14 @@ export class EventsService {
     return { items: rows.map(toEventDto), total, page, limit };
   }
 
-  /** Davomat hisobi uchun: xodimlar hodisalari [from, to] sanalar oralig'ida. */
+  /** Davomat hisobi uchun: xodimlar hodisalari [from, to] sanalar oralig'ida (hisobga olinmaydiganlarisiz). */
   findForStaff(staffIds: number[], from: string, to: string) {
     if (staffIds.length === 0) return Promise.resolve([] as AccessEvent[]);
     return this.events
       .createQueryBuilder('e')
       .where('e.staffId IN (:...staffIds)', { staffIds })
       .andWhere('e.date BETWEEN :from AND :to', { from, to })
+      .andWhere('e.ignored = false')
       .orderBy('e.occurredAt', 'ASC')
       .getMany();
   }
