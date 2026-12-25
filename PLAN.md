@@ -1,5 +1,15 @@
 # NYFF HR — reja va ishlar ro'yxati
 
+> **Bosilmagan va takror bosilgan tugma (2026-12-25):** juftlash qoidalari markazdagi hisob bilan bir xil qilindi (5.2):
+> 16 soatdan uzun smena juft emas (1-kuni «Chiqish», 2-kuni «Kirish» unutilsa 36 soatlik bitta smena — uch barobar pul
+> chiqardi), faqat oxirgi «Kirish» yopiladi (Kirish×2, Chiqish×2 ikki marta hisoblanardi), o'sha tugma 10 daqiqa ichida
+> yana bosilsa — takror, ruxsat yoki dam olish kuni kelgan odamning «Chiqish» i kechagi smenani yopmaydi. O'zgargani — faqat
+> `calculator.ts`; API, baza va UI o'zgarmagan. Unit testlar 84 ta; tugmalari to'g'ri bosilgan kunlar avvalgidek chiqadi.
+> Stavka tarixi, qo'lda yozilgan vaqt, "hozirgacha" summa, kunlik haqning 12 soatlik chegarasi va «Ishlamadi» holati — faqat
+> markazda. **Filiallarga yangi versiyani
+> o'rnatish shart emas:** oylik markaziy serverda hisoblanadi, bu tuzatish filialning o'z ekranlari (bosh sahifa, davomat,
+> Excel) markaz bilan bir xil ko'rsatishi uchun — keyingi yangilanish bilan birga boradi. Installer yig'ilmagan.
+>
 > **Birlashtirildi (2026-12-23):** HR davomat / umumiy bot (13-bosqich) va 21-dekabrdagi tuzatish (`ignored`, xabar
 > rejimlari) — bitta kodda. Hisobga olinmagan hodisa NYFF admin panelga ham yuborilmaydi; umumiy botning rejimlari ham
 > `all` / `check` / `daily` (admin panelda tanlanadi). Migratsiya `UnsentIndex`. Unit testlar 75 ta. Installer — 0.2.2.
@@ -74,6 +84,7 @@ Terminal bilan ishlaydigan kod (ISAPI) ham backendning **ichida** bo'ladi. Alohi
 | Portlar | Backend **3001**, UI dev server **5174**. Tayyor o'rnatmada UI'ni backend beradi — faqat 3001 |
 | Desktop | `C:\BACKEND APPS\ElectronJS_HR_System` (ERP Electron bilan bir xil tuzilish): backend `utilityProcess` da, Windows bilan yashirin ishga tushadi, tray'da qoladi, tushsa qayta ko'tariladi; NSIS o'rnatuvchi firewall'ni ochadi. Sozlamalar `%APPDATA%\HR System\config.json` |
 | Baza | Lokal PostgreSQL 18, `localhost:5432` |
+| Bosilmagan tugma (2026-12-25) | Kirgandan keyin 16 soat o'tsa smena hisoblanmaydi (keyingi «Chiqish» unga ulanmaydi), unutilgan tugma uchun pul yo'q; vaqtni admin NYFF admin panelida qo'lda yozadi (bu yerda emas — filial ekranida bunday kun ochiq qoladi). O'sha tugma 10 daqiqa ichida yana bosilsa — takror. Qoidalar markaz bilan bir xil: `calculator.ts` ↔ `NestJS_NYFF/src/domain/hr-attendance.ts` |
 | Hodisa dublikati (amalga oshirishda) | Kalit `(qurilma, tabel raqami, vaqt)` — `serialNo` kelmasa yoki terminal jurnali tozalansa ham ishlaydi |
 | Qurilma o'chirilsa | Hodisalar (davomat tarixi) saqlanadi, `deviceName` bilan |
 | Xodim ↔ terminal | Har o'zgarish `device_staff` navbatiga yoziladi; o'chiq terminalga keyin (onlayn bo'lganda / 5 daqiqada) yuboriladi |
@@ -135,7 +146,7 @@ Eski tizim yozuvni hodisa kelgan zahoti o'zgartirardi (kirish → yangi qator, c
   - to'lov qo'shildi/o'chirildi → rahbarlar + xodim;
   - ruxsat berildi/bekor qilindi → xodim.
 
-## 5. Hisob-kitob qoidalari (eski tizimdan, o'zgarishsiz)
+## 5. Hisob-kitob qoidalari (eski tizimdan; juftlash 2026-12-25 da o'zgargan — 5.2)
 
 Manbalar: `FaceID_HR_System/HR/Apps/Controllers/EventControl.js` (juftlash), `FaceID_HR_System/hr-ui/components/pages/Staff.tsx` 1129–1356 (oylik/jarima), `.../Templates/Finance.tsx` (to'langanlarni ayirish).
 
@@ -154,11 +165,15 @@ Faqat ish rejasidagi ish kunida va rejada tegishli vaqt bo'lsa hisobga olinadi.
 | `checkIn` (Kirish) | yangi segment ochadi | `checkIn` | `checkPenalty` |
 | `breakIn` (Tushlikdan qaytish) | yangi segment ochadi | `breakEnd` | `breakPenalty` |
 | `overtimeIn` (Qo'shimcha ishga keldi) | yangi segment ochadi | `overtimeIn` | `overtimePenalty` |
-| `checkOut` (Chiqish) | oxirgi ochiq segmentni yopadi | `checkOut` | `checkPenalty` |
-| `breakOut` (Tushlikka chiqish) | oxirgi ochiq segmentni yopadi | `breakStart` | `breakPenalty` |
-| `overtimeOut` (Qo'shimcha ishdan ketdi) | oxirgi ochiq segmentni yopadi | `overtimeOut` | `overtimePenalty` |
+| `checkOut` (Chiqish) | oxirgi segmentni yopadi | `checkOut` | `checkPenalty` |
+| `breakOut` (Tushlikka chiqish) | oxirgi segmentni yopadi | `breakStart` | `breakPenalty` |
+| `overtimeOut` (Qo'shimcha ishdan ketdi) | oxirgi segmentni yopadi | `overtimeOut` | `overtimePenalty` |
 
-Yopiladigan segment: `day` smenada — shu sanadagi; `night`/`full` smenada — avval shu sanadagi, bo'lmasa kechagi sanadagi. Segment sanasi = ochilgan sana.
+Yopiladigan segment: faqat **oxirgi ochilgani** — `day` smenada shu sanadagi, `night`/`full` smenada shu yoki kechagi sanadagi — va ochilganiga `max(16 soat, kunlikReja + 4 soat)` dan ko'p bo'lmagan bo'lsa. Segment sanasi = ochilgan sana.
+
+- **Tugma bosilmagan:** yopilmagan kirish chiqishsiz, kirishsiz chiqish esa kirishsiz segment bo'lib qoladi — ko'rinadi, lekin vaqt va pul hisoblanmaydi. Oldingi yopilmagan kirishga keyingi chiqishlar ulanmaydi.
+- **Ruxsat yoki dam olish kuni kelgan:** kirishi ham, unga tegishli chiqishi ham hisobga olinmaydi; oldingi yopilmagan smena shu chiqish bilan yopilmaydi.
+- **Takror:** undan oldin bosilgani ham o'sha tugma bo'lsa va orasi 10 daqiqadan oshmasa — hisobga olinmaydi (Kirishda ham, Chiqishda ham birinchisi qoladi), hodisalar ro'yxatida ko'rinadi.
 
 ### 5.3 Vaqtlar
 Har bir yopilgan segment uchun:

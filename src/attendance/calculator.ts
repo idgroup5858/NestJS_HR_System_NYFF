@@ -2,6 +2,8 @@
  * Davomat va oylik hisoblagichi — sof funksiyalar (baza yo'q), unit testlar bilan.
  * Qoidalar eski tizimdan olingan (PLAN.md §5): segmentlarni juftlash, kechikish/erta ketish,
  * oylik/kunlik/soatbay hisob, jarima chegaralari, qo'shimcha ish, ruxsatlar.
+ * Juftlash qoidalari markazdagi hisoblagich bilan bir xil (`NestJS_NYFF/src/domain/hr-attendance.ts`): biri
+ * o'zgarsa — ikkinchisi ham. Faqat markazda: stavka tarixi, qo'lda yozilgan vaqt, hozir ishda turganning puli.
  */
 import {
   isOpening,
@@ -162,6 +164,14 @@ const HALF_DAY = 43_200;
 const DAY = 86_400;
 /** Tugmasiz hodisalarni juftlashda oldingi hodisa shu oraliqda bo'lsa hisobga olinadi. */
 const PAIR_WINDOW_MS = 16 * 3600_000;
+/**
+ * Kirgandan keyin shuncha vaqt o'tsa — «Chiqish» bosilmagan: keyingi kungi chiqish bilan ulanib ketmasin. Rejadagi ish
+ * vaqti 12 soatdan uzun bo'lsa — undan yana 4 soat.
+ */
+const MAX_SHIFT = 16 * 3600;
+const OVER_PLAN = 4 * 3600;
+/** Shu vaqt ichida o'sha tugma yana bosilsa — takror (terminal ikki marta tanigan), hisobga olinmaydi. */
+const REPEAT = 600;
 
 /** Farqni (−12h, +12h] oralig'iga keltiradi — yarim tun atrofidagi vaqtlar uchun. */
 function normalize(diff: number): number {
@@ -184,6 +194,11 @@ export function dailyPlanSeconds(plan: CalcPlan): number {
 export function countWorkDays(plan: CalcPlan, from: string, to: string): number {
   return dateRange(from, to).filter((date) => isWorkDay(plan, date)).length;
 }
+
+const maxShiftSeconds = (plan: CalcPlan | null): number =>
+  Math.max(MAX_SHIFT, plan ? dailyPlanSeconds(plan) + OVER_PLAN : 0);
+
+const secondsBetween = (from: Date, to: Date): number => Math.round((to.getTime() - from.getTime()) / 1000);
 
 /**
  * Terminal holat yubormagan hodisalar uchun samarali holat: oldingi hodisa 16 soat ichida
@@ -232,29 +247,40 @@ function hoursLeaveFor(leaves: CalcLeave[], date: string): CalcLeave | null {
 function pairSegments(input: CalcInput): WorkSegment[] {
   const { plan, staff, leaves } = input;
   const shift: Shift = plan?.shift ?? 'full';
+  const maxShift = maxShiftSeconds(plan);
   const sorted = [...input.events].sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
   const segments: WorkSegment[] = [];
+  /** faqat oxirgi kirish yopiladi: undan oldingisi yopilmagan bo'lsa — «Chiqish» bosilmagan */
+  let current: WorkSegment | null = null;
+  let previous: CalcEvent | null = null;
 
   for (const event of sorted) {
     const opening = isOpening(event.status);
     const rule = RULES[event.status];
+    let skipped = false;
 
     if (plan) {
       // Reja bo'yicha hisob: rejada vaqti yo'q tugma va dam olish kunidagi hodisa hisobga olinmaydi
       if (!plan[rule.plan]) continue;
       const workDay = isWorkDay(plan, event.date);
       const prevWorkDay = shift !== 'day' && isWorkDay(plan, addDays(event.date, -1));
-      if (opening ? !workDay : !(workDay || prevWorkDay)) continue;
-      // To'liq kunlik ruxsatda real hodisalar hisobga olinmaydi (eski tizimdagidek)
-      if (opening && daysLeaveFor(leaves, event.date)) continue;
+      if (!opening && !workDay && !prevWorkDay) continue;
+      // To'liq kunlik ruxsatda ham real hodisalar hisobga olinmaydi (eski tizimdagidek). Baribir kelgan bo'lsa — jufti
+      // topiladi, lekin hisobga kirmaydi: «Chiqish» i oldingi smenani yopib qo'ymasin
+      skipped = opening && (!workDay || daysLeaveFor(leaves, event.date) !== null);
     }
+
+    const repeated: boolean =
+      previous?.status === event.status && secondsBetween(previous.occurredAt, event.occurredAt) <= REPEAT;
+    if (!skipped) previous = event;
+    if (repeated) continue;
 
     const planTime = plan ? plan[rule.plan] : null;
     const penalty = Boolean(plan && staff.penaltyEnabled && plan[rule.penalty]);
     const hoursLeave = hoursLeaveFor(leaves, event.date);
 
     if (opening) {
-      segments.push({
+      current = {
         date: event.date,
         in: toRef(event),
         out: null,
@@ -270,20 +296,19 @@ function pairSegments(input: CalcInput): WorkSegment[] {
         workSeconds: 0,
         isOvertime: event.status === 'overtimeIn',
         isLeave: false,
-      });
+      };
+      if (!skipped) segments.push(current);
       continue;
     }
 
     const yesterday = addDays(event.date, -1);
-    let open: WorkSegment | undefined;
-    for (let i = segments.length - 1; i >= 0; i--) {
-      const segment = segments[i];
-      if (segment.out || !segment.in) continue;
-      if (segment.date === event.date || (shift !== 'day' && segment.date === yesterday)) {
-        open = segment;
-        break;
-      }
-    }
+    const open: WorkSegment | null =
+      current &&
+      (current.date === event.date || (shift !== 'day' && current.date === yesterday)) &&
+      secondsBetween(current.inAt!, event.occurredAt) <= maxShift
+        ? current
+        : null;
+    current = null;
     const closeLeave = open ? hoursLeaveFor(leaves, open.date) : hoursLeave;
     const penaltyOut = penalty && !(closeLeave && event.status === 'checkOut');
 
@@ -321,7 +346,7 @@ function pairSegments(input: CalcInput): WorkSegment[] {
       segment.earlySeconds = Math.max(0, -normalize(timeToSeconds(segment.out.time) - timeToSeconds(segment.planOut)));
     }
     if (segment.inAt && segment.outAt) {
-      segment.workSeconds = Math.round((segment.outAt.getTime() - segment.inAt.getTime()) / 1000);
+      segment.workSeconds = secondsBetween(segment.inAt, segment.outAt);
     }
   }
   return segments;

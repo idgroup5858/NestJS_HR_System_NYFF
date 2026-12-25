@@ -203,7 +203,7 @@ Hodisa surati API orqali berilmaydi: u saqlanmaydi, faqat Telegram xabari bilan 
 EventRef { eventId: number | null; time: string; status: AttendanceStatus; label: string | null }
 
 Segment {
-  in: EventRef | null; out: EventRef | null;
+  in: EventRef | null; out: EventRef | null;   // null — tugma bosilmagan (yoki hali ishda): vaqt hisoblanmaydi
   planIn: string | null; planOut: string | null;
   lateSeconds: number; earlySeconds: number; workSeconds: number;
   isOvertime: boolean; isLeave: boolean;
@@ -213,7 +213,7 @@ AttendanceDay {
   date: string; isWorkDay: boolean; status: DayStatus;
   leave: { id: number; type: LeaveType; comment: string | null } | null;
   segments: Segment[];               // rejasiz xodimda ham navbatli juftlar
-  events: EventRef[];                // shu kunning hamma hodisalari
+  events: EventRef[];                // shu kunning hamma hodisalari (10 daqiqa ichida takror bosilgani ham)
   firstIn: string | null;            // birinchi segment kirishi
   lastOut: string | null;            // oxirgi segment yopilgan bo'lsa uning chiqishi (tushlikdan qaytgan — null)
   workSeconds: number; penaltySeconds: number; overtimeSeconds: number;

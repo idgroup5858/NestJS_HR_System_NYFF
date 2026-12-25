@@ -1,6 +1,6 @@
 import type { AttendanceStatus } from '../common/enums';
 import { toDate } from '../common/time';
-import { calculate, CalcEvent, CalcInput, CalcPlan, resolveStatuses } from './calculator';
+import { AttendanceDay, calculate, CalcEvent, CalcInput, CalcPlan, resolveStatuses } from './calculator';
 
 // 2026-10: 1-oktyabr — payshanba, Du–Ju bo'yicha 22 ish kuni
 const dayPlan: CalcPlan = {
@@ -145,6 +145,130 @@ describe('calculate — segmentlar', () => {
     ).days[0];
     expect(night.firstIn).toBe('22:00:00');
     expect(night.lastOut).toBe('06:00:00');
+  });
+});
+
+describe('calculate — bosilmagan va takror bosilgan tugma', () => {
+  // "12 soatlik" reja: hafta kunlari farqsiz, jarimasiz; stavka 150 000 → soatiga 12 500
+  const plan12: CalcPlan = {
+    ...dayPlan,
+    shift: 'full',
+    payType: 'daily',
+    checkOut: '21:00',
+    checkPenalty: false,
+    workDays: [1, 2, 3, 4, 5, 6, 7],
+  };
+  const calc = (events: CalcEvent[], overrides: Partial<CalcInput> = {}) =>
+    calculate(
+      input({
+        plan: plan12,
+        staff: { salary: 150_000, overtimeRate: 0, overtimeType: 'hourly', penaltyEnabled: false },
+        dateTo: '2026-10-06',
+        events,
+        ...overrides,
+      }),
+    );
+  /** ['09:00→21:00', '—→21:30'] — kun segmentlari */
+  const pairs = (day: AttendanceDay) =>
+    day.segments.map((s) => `${s.in?.time.slice(0, 5) ?? '—'}→${s.out?.time.slice(0, 5) ?? '—'}`);
+
+  it('ish haqi kirish va chiqish orasidagi vaqtga mutanosib', () => {
+    expect(calc([ev('2026-10-05', '09:00:00', 'checkIn'), ev('2026-10-05', '20:30:00', 'checkOut')]).salary.total).toBe(143_750);
+    expect(calc([ev('2026-10-05', '09:00:00', 'checkIn'), ev('2026-10-05', '22:00:00', 'checkOut')]).salary.total).toBe(162_500);
+  });
+
+  it('birinchi kuni Chiqish, ertasiga Kirish unutilgan — 36 soatlik bitta smena emas', () => {
+    const events = [ev('2026-10-05', '09:00:00', 'checkIn'), ev('2026-10-06', '21:00:00', 'checkOut')];
+    const result = calc(events);
+    expect(result.days.map(pairs)).toEqual([['09:00→—'], ['—→21:00']]);
+    expect(result.days.map((d) => d.status)).toEqual(['present', 'present']);
+    expect(result.days[0].lastOut).toBeNull();
+    expect(result.totals.workSeconds).toBe(0);
+    expect(result.salary.total).toBe(0);
+    expect(calc(events, { plan: null }).totals.workSeconds).toBe(0); // rejasiz xodimda ham
+  });
+
+  it('smena 16 soatgacha; reja 12 soatdan uzun bo‘lsa — rejadan yana 4 soat', () => {
+    const shift = (out: string, plan = plan12) =>
+      calc([ev('2026-10-05', '09:00:00', 'checkIn'), ev('2026-10-06', out, 'checkOut')], { plan }).totals.workSeconds;
+    expect(shift('01:00:00')).toBe(16 * 3600);
+    expect(shift('01:00:01')).toBe(0);
+    const plan14: CalcPlan = { ...plan12, checkIn: '08:00', checkOut: '22:00' };
+    expect(shift('03:00:00', plan14)).toBe(18 * 3600);
+    expect(shift('03:00:01', plan14)).toBe(0);
+  });
+
+  it('faqat oxirgi Kirish yopiladi: Kirish×2, Chiqish×2 ikki marta hisoblanmaydi', () => {
+    const result = calc([
+      ev('2026-10-05', '09:00:00', 'checkIn'),
+      ev('2026-10-05', '10:00:00', 'checkIn'),
+      ev('2026-10-05', '20:00:00', 'checkOut'),
+      ev('2026-10-05', '21:00:00', 'checkOut'),
+    ]);
+    expect(pairs(result.days[0])).toEqual(['09:00→—', '10:00→20:00', '—→21:00']);
+    expect(result.totals.workSeconds).toBe(10 * 3600);
+  });
+
+  it('kechagi yopilmagan Kirish bugungi ikkinchi Chiqish bilan yopilmaydi', () => {
+    const result = calc([
+      ev('2026-10-05', '14:00:00', 'checkIn'),
+      ev('2026-10-06', '00:30:00', 'checkIn'),
+      ev('2026-10-06', '05:00:00', 'checkOut'),
+      ev('2026-10-06', '05:30:00', 'checkOut'),
+    ]);
+    expect(result.days.map(pairs)).toEqual([['14:00→—'], ['00:30→05:00', '—→05:30']]);
+    expect(result.totals.workSeconds).toBe(4.5 * 3600);
+  });
+
+  it('o‘sha tugma 10 daqiqa ichida yana bosilsa — takror: birinchisi hisobga olinadi', () => {
+    const result = calc([
+      ev('2026-10-05', '09:00:00', 'checkIn'),
+      ev('2026-10-05', '09:10:00', 'checkIn'),
+      ev('2026-10-05', '21:00:00', 'checkOut'),
+      ev('2026-10-05', '21:03:00', 'checkOut'),
+    ]);
+    const day = result.days[0];
+    expect(pairs(day)).toEqual(['09:00→21:00']);
+    expect(day.lastOut).toBe('21:00:00');
+    expect(day.events).toHaveLength(4); // ro'yxatda hammasi ko'rinadi
+    expect(result.salary.total).toBe(150_000);
+  });
+
+  it('10 daqiqadan keyin yana bosilgan Kirish — yangi kirish, orada Chiqish bo‘lsa — takror emas', () => {
+    const later = calc([
+      ev('2026-10-05', '09:00:00', 'checkIn'),
+      ev('2026-10-05', '09:10:01', 'checkIn'),
+      ev('2026-10-05', '21:00:00', 'checkOut'),
+    ]);
+    expect(pairs(later.days[0])).toEqual(['09:00→—', '09:10→21:00']);
+
+    const back = calc([
+      ev('2026-10-05', '09:00:00', 'checkIn'),
+      ev('2026-10-05', '09:02:00', 'checkOut'),
+      ev('2026-10-05', '09:04:00', 'checkIn'),
+      ev('2026-10-05', '21:00:00', 'checkOut'),
+    ]);
+    expect(pairs(back.days[0])).toEqual(['09:00→09:02', '09:04→21:00']);
+  });
+
+  it('dam olish yoki ruxsat kuni kelgan bo‘lsa — uning Chiqishi oldingi smenani yopmaydi', () => {
+    const events = [
+      ev('2026-10-05', '18:00:00', 'checkIn'), // Chiqish bosilmagan
+      ev('2026-10-06', '07:30:00', 'checkIn'),
+      ev('2026-10-06', '09:30:00', 'checkOut'),
+    ];
+    const dayOff = calc(events, { plan: { ...plan12, workDays: [1, 3, 4, 5, 6, 7] } });
+    expect(dayOff.days.map(pairs)).toEqual([['18:00→—'], []]);
+    const leave = { id: 1, type: 'days' as const, dateFrom: '2026-10-06', dateTo: '2026-10-06', date: null, timeFrom: null, timeTo: null, comment: null };
+    const onLeave = calc(events, { leaves: [leave] });
+    expect(pairs(onLeave.days[0])).toEqual(['18:00→—']);
+    expect(onLeave.totals.workSeconds).toBe(0);
+  });
+
+  it('kunduzgi smena yarim tundan keyingi Chiqish bilan yopilmaydi', () => {
+    const events = [ev('2026-10-05', '14:00:00', 'checkIn'), ev('2026-10-06', '00:30:00', 'checkOut')];
+    expect(calc(events, { plan: { ...plan12, shift: 'day' } }).days.map(pairs)).toEqual([['14:00→—'], ['—→00:30']]);
+    expect(calc(events).days.map(pairs)).toEqual([['14:00→00:30'], []]);
   });
 });
 
