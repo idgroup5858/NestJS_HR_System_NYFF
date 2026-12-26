@@ -12,7 +12,7 @@
 >
 > **Birlashtirildi (2026-12-23):** HR davomat / umumiy bot (13-bosqich) va 21-dekabrdagi tuzatish (`ignored`, xabar
 > rejimlari) — bitta kodda. Hisobga olinmagan hodisa NYFF admin panelga ham yuborilmaydi; umumiy botning rejimlari ham
-> `all` / `check` / `daily` (admin panelda tanlanadi). Migratsiya `UnsentIndex`. Unit testlar 75 ta. Installer — 0.2.2.
+> `all` / `check` / `daily` (admin panelda tanlanadi). Migratsiya `UnsentIndex`. Unit testlar 75 ta. Installer — 0.2.3 (2026-12-25, juftlash tuzatishi bilan).
 >
 > **HR davomat admin panelda, umumiy bot (2026-12-22):** 13-bosqich tayyor — unit testlar 63 ta, uchidan-uchiga markaz + 3
 > filial + soxta Telegram bilan tekshirilgan (uzilish, javob yo'qolishi, zaxiradan tiklanish holatlari ham). Real bot va terminal bilan — hali yo'q. O'rnatish tartibi:
